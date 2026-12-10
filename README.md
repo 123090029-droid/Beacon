@@ -1,226 +1,127 @@
 # Beacon · AI-Powered Travel Insurance Platform
 
 > AI 驱动的一站式智能旅行保险平台 —— FinTech 期末项目 · High-Fidelity Functional Demo
+>
+> **技术栈（2026-12-10 团队确认）：Python + Streamlit**。仓库里的 React/TS 目录为决策前的参考实现，不参与 Demo 运行。
 
 **Beacon（灯塔）**：让保险跟随旅行场景，而不是让用户为了旅行去研究保险。
 
-用户只要输入旅行计划，AI 自动识别旅途风险、生成保险需求清单，整合多家保险公司的产品供用户自由组合，一键（模拟）投保，并在旅行结束后主动提醒可能存在的理赔权益。
+用户输入旅行计划，AI 自动识别旅途风险、生成保险需求清单，整合多家（模拟）保险公司的产品供用户自由组合，一键（模拟）投保，并在旅行结束后主动提醒可能存在的理赔权益。
 
 | 文档 | 位置 |
 |---|---|
 | 完整产品介绍 | [docs/product-overview.pdf](docs/product-overview.pdf) |
-| 三人分工与三天时间表（原始方案） | [docs/division-of-labor.pdf](docs/division-of-labor.pdf) |
+| 三人分工与三天时间表 | [docs/division-of-labor.pdf](docs/division-of-labor.pdf) |
 | 汇报演示脚本（9 步） | [docs/demo-script.md](docs/demo-script.md) |
+| A/B 接口对接指南（C 撰写） | [travel_insurance_C_final/A_B接口对接指南.docx](travel_insurance_C_final/A_B接口对接指南.docx) |
 
 ---
 
 ## 0. 快速开始
 
 ```bash
-npm install   # 需要 Node 18+
-npm run dev   # 打开 http://localhost:5173
+cd travel_insurance_C_final
+pip install -r requirements.txt        # streamlit
+streamlit run app.py                   # 打开终端显示的 Local URL
 ```
 
-没有后端、没有数据库、没有真实 API：保险公司、购买、理赔全部使用模拟数据。
+无后端、无数据库、无真实 API：保险公司、购买、理赔全部使用模拟数据。
 
-## 1. 这个 Demo 唯一要跑通的事
+## 1. Demo 唯一要跑通的事
 
-**创建旅行计划 → AI 风险分析 → 保险需求清单 → 多公司产品对比 → 自由组合 → 模拟购买 → 电子保单 → 模拟理赔 → 主动理赔提醒**
+**创建旅行计划 → AI 风险分析 → 保险需求清单 → 多公司产品对比 → 自由组合 → 模拟购买 → 保单 → 理赔 → 主动理赔提醒**
 
 汇报演示场景：**深圳 → 哈尔滨，5 天 4 晚，飞机往返，滑雪，预算 100 元。**
 
-## 2. 技术架构
-
-单一 Vite + React + TypeScript 工程，**没有独立后端**：A、B 的逻辑都是 `src/` 下的纯 TS 模块，C 的页面直接 import 调用。这是为了把三天内最大的风险——接口联调——降到最低。
+## 2. 仓库结构
 
 ```
-C 前端(表单)          A 引擎                B 服务                 C 前端
-TripPlan ──analyzeTrip()──▶ RiskAssessment ──matchProducts()──▶ 产品对比/自由组合
-                               │                                      │
-                               └──(risks[].insurance_type 对齐)       purchase()
-                                                                      ▼
-                                                          保单 Policy[] ──▶ 理赔 Demo + 主动提醒
+travel_insurance_C_final/     ★ Demo 应用根目录（Streamlit）
+├── app.py                    [C] 五页面主应用（首页/AI 顾问/组合/保单/理赔）
+├── team_a_service.py         [A] ✅ A 引擎：风险识别 + 保险推荐 + AI 聊天顾问
+├── team_b_service.py         [B] 🚧 待交付：产品数据 + 订单（放这里即自动接入）
+├── services/                 [C] 适配层：自动识别队友模块，未接入时降级演示数据
+│   ├── adapters.py          [C] 唯一调用入口 + 字段归一化
+│   ├── demo_data.py          [C] 内置 9 款演示产品（B 交付前的兜底）
+│   └── claims.py             [C] 模拟理赔记录
+├── tests/                    单元测试（A 引擎 17 + 适配层 3 + 页面冒烟 1）
+├── README.md / requirements.txt / A_B接口对接指南.docx   [C]
+src/                          React/TS 参考实现（决策前契约版，不参与 Demo；B 的种子产品数据在 src/data/products.json）
+docs/                         原始 PDF + 演示脚本
+scripts/smokeTest.ts          React 版引擎测试（参考）
 ```
 
-## 3. 三人分工总览 ★
+## 3. 三人分工与当前状态
 
-| 成员 | 板块 | 你拥有的目录 | 核心交付物 | 任务清单 |
-|---|---|---|---|---|
-| **A** | AI 风险识别 + 保险推荐 + AI 聊天顾问 | `src/engine/` | `analyzeTrip`、`chatAdvisor` 两个可被前端调用的接口 | [src/engine/README.md](src/engine/README.md) |
-| **B** | 保险产品数据库 + 产品匹配 + 保险组合 + 模拟购买 | `src/data/` `src/services/` | ~15 款模拟产品 JSON、匹配/组合/订单逻辑 | [src/services/README.md](src/services/README.md) |
-| **C** | 五个页面 UI + 理赔 Demo + 主动提醒 + 最终整合 | `src/pages/` `src/components/` `src/claims/` `src/App.tsx` | 完整可演示的 App | [src/pages/README.md](src/pages/README.md) |
+| 成员 | 模块 | 交付物 | 状态 |
+|---|---|---|---|
+| **A** | AI 风险识别 / 保险推荐 / AI 聊天顾问 | `team_a_service.py`（21 条风险规则 + 10 类顾问话术，单文件无依赖） | ✅ **已交付并实测接入**（侧边栏 A 两项 🟢） |
+| **B** | 保险产品数据库 / 匹配 / 组合 / 模拟购买 | `team_b_service.py`：`get_products` + `create_order` | 🚧 **唯一待办**，见下节 |
+| **C** | 五页面 UI / 适配层 / 理赔 Demo / 主动提醒 / 整合 | `app.py` + `services/` | ✅ 已交付（A 代解包入库，署名 C） |
 
-**目录所有权规则：**
+侧边栏"模块连接状态"实时显示四项接口：文件放对位置就变 🟢，删掉就回落演示数据。
 
-- 只在自己拥有的目录里写代码；要改别人的文件 → 先在群里说。
-- `src/types/index.ts` 是公共契约，**任何修改必须三人一致同意**（见下节）。
-- 三个模块各自的目标（分工文档原话）：
-  - A：证明 AI 能够理解旅行场景，并合理生成保险需求。
-  - B：证明平台能够整合不同保险公司的产品，并让用户自由组合。
-  - C：证明用户能够通过一个完整、流畅的 APP 完成整个服务流程。
+## 4. B 的对接指南（当前唯一待办模块）
 
-## 4. 数据契约 —— 第一天就必须对齐的东西 ★★★
+交付一个 `team_b_service.py` 放到 `app.py` 同级目录，含两个函数（模板和字段表见 C 的对接指南 docx）：
 
-**唯一事实来源：[src/types/index.ts](src/types/index.ts)。**
-所有跨模块数据结构从那里 import，禁止在任何其他位置重复定义同构结构。改动流程：群里提案 → 三人同意 → 修改 → 通知大家 pull。
-
-### 4.1 旅行计划 `TripPlan`（C → A）
-
-```ts
-interface TripPlan {
-  trip_id: string;          // TRPyyyyMMddNNN，C 生成
-  departure: string;        // "深圳"
-  destination: string;     // "哈尔滨"
-  departure_date: string;   // "2026-12-20"
-  return_date: string;      // "2026-12-24"
-  duration: number;         // 5
-  transport: Transport[];   // ["飞机"]
-  activities: Activity[];   // ["滑雪"]
-  budget: number;           // 100
-}
+```python
+def get_products(required_types=None) -> list[dict]:   # 全部产品，或按保险类型筛选
+def create_order(selected_products, trip_info) -> dict  # 模拟订单 + 保单
 ```
 
-### 4.2 AI 推荐结果 `RiskAssessment`（A → B、C）
+**三条实测过的硬规则：**
 
-```ts
-interface RiskAssessment {
-  trip_id: string;
-  risks: RiskItem[];          // 见下
-  recommended_types: InsuranceType[];  // 去重后的保险类型，B 的匹配输入
-  summary: string;            // 可直接展示的风险分析报告
-}
+1. ★ **身故保额字段必须叫 `death_coverage`**——C 的归一化层不认 React 契约的 `accident_coverage`，用错字段数据会静默丢失（医疗保额 `medical_coverage` 两边同名，安全）。
+2. **产品的 `type` 必须与保险类型词汇表完全一致**（见第 5 节）——A 的推荐靠它打 ⭐ 标记，B 打错字产品就不显示推荐。
+3. `create_order` 必须返回字典，字段：`order_id`、`policy_id`、`status`、`total_price`、`start_date`、`end_date`、`products`。
 
-interface RiskItem {
-  scene: string;              // "滑雪活动"
-  risk: string;               // "滑雪摔伤 / 运动意外"
-  insurance_type: InsuranceType;  // "滑雪专项险" ★ 与 B 产品库对齐的关键
-  level: "低" | "中" | "高";
-  reason: string;             // 展示给用户的推荐理由
-}
+**产品库要求：约 15 款、覆盖 9 个保险类型**（A 对飞机行程会推出 4 类交通险，缺了 UI 就比不出东西）。可用起点：`services/demo_data.py`（C 的 9 款，字段格式现成）和 `src/data/products.json`（3 款）。价格梯度建议 基础/中端/高端 ≈ 15~20 / 30 / 45+ 元，让演示组合总价落在 100 元预算附近。
+
+可选增强：带 `coverage_options` 档位的产品 C 会自动渲染"可选保障额度"选择器。
+
+## 5. 数据契约要点（三方对齐轴）
+
+- **保险类型词汇表（A 推荐与 B 产品 type 的对齐关键字，必须逐字一致）：**
+  `航班延误险 / 航班取消险 / 航空意外险 / 行李延误险 / 综合意外险 / 旅行医疗险 / 滑雪专项险 / 水上运动险 / 户外运动险`
+- **旅行计划字段（C 表单 → A）：** `departure / destination / start_date / end_date / duration / transport / activities / budget / description`（A 兼容 TS 契约的 `departure_date / return_date`）
+- **A 的分析输出：** `summary / risk_level / needs / risks[{scene, risk, insurance_type, level, reason}]`——B 的 `get_products(required_types)` 会收到 `needs` 列表
+- **ID 规范：** A 不生成 ID；B 的订单 `ORD-…`、保单 `POL-…`；C 的理赔 `CLM-…`（详见各自代码）
+- 界面与数据文案一律中文；金额单位元。
+
+## 6. 运行与测试
+
+```bash
+cd travel_insurance_C_final
+python -m unittest tests.test_team_a_service tests.test_adapters   # 不需要装 streamlit
+python -m unittest tests.test_app_smoke                           # 页面冒烟（需要 streamlit）
 ```
 
-演示行程的期望输出示例：
+当前基线：20 项单元测试全过；干净环境按 requirements.txt 安装后五页面渲染验证通过；演示行程输出 7 项风险 / 7 类保险需求。
 
-```json
-{
-  "trip_id": "TRP20261220001",
-  "risks": [
-    { "scene": "航空出行", "risk": "航班延误", "insurance_type": "航班延误险",
-      "level": "中", "reason": "冬季冰雪天气易造成航班延误……" },
-    { "scene": "滑雪活动", "risk": "滑雪摔伤 / 运动意外", "insurance_type": "滑雪专项险",
-      "level": "高", "reason": "滑雪属于高风险运动，普通意外险通常不承保……" }
-  ],
-  "recommended_types": ["航班延误险", "航空意外险", "综合意外险", "滑雪专项险", "旅行医疗险"],
-  "summary": "已识别 深圳 → 哈尔滨（5 天）行程中的 6 个风险场景……"
-}
-```
+## 7. 协作规范
 
-### 4.3 保险产品 `InsuranceProduct`（B 的产品库）
+- **分支**：`main` 永远保持可运行状态；各自在 `feature/b-xxx`、`feature/c-xxx` 上开发，联调节点（Day1、Day2 晚）必须合并回 main。
+- **commit 前缀**：`[A]` / `[B]` / `[C]` 开头，方便期末统计各自贡献。
+- **别人模块的文件不要直接改**：接口问题群里说，各自修各自的模块。
+- 每天开工第一件事 `git pull origin main`。
+- 交付即测试：改完自己跑第 6 节的测试命令。
 
-存放位置：`src/data/products.json`（JSON 数组，字段见 types）：
+## 8. 里程碑（自 2026-12-10 定栈起算）
 
-```json
-{
-  "id": "INS001",
-  "company": "Company A",
-  "name": "基础滑雪险",
-  "type": "滑雪专项险",
-  "price": 20,
-  "medical_coverage": 50000,
-  "accident_coverage": 300000,
-  "coverage": ["普通滑雪意外医疗", "雪场内紧急救援"],
-  "exclusions": ["专业竞赛", "酒精影响"],
-  "applicable_scenes": ["滑雪", "滑冰"]
-}
-```
-
-### 4.4 其他流转结构（定义与说明见 types 文件）
-
-| 类型 | 生产者 → 消费者 | 用途 |
+| 节点 | 内容 | 状态 |
 |---|---|---|
-| `ProductCatalog` | B → C | 按保险类型分组的产品对比目录 |
-| `Portfolio` / `PortfolioItem` | B → C | 用户自由组合（每类一款）+ 总价 |
-| `Order` / `Policy` | B → C | 模拟订单 / 电子保单 |
-| `ClaimRecord` / `ClaimMaterial` | C | 模拟理赔记录与材料 |
-| `ClaimReminder` | C | 旅行结束后的主动提醒弹窗 |
-| `ChatMessage` / `AdvisorReply` | C → A → C | 聊天顾问输入/输出 |
+| Day 1 晚 | 定栈（Streamlit）+ A 引擎接入 + C 前端入库 + **B 交付产品数据与订单接口** | A/C ✅，B 🚧 |
+| Day 2 | 全流程跑通（推荐→对比→组合→购买→保单→理赔→提醒）；AI 顾问话术打磨；演示数据准备 | |
+| Day 3 | 只做整合、测试、排练，**不开发新功能**：完整 Demo + PPT + 按 docs/demo-script.md 彩排 | |
 
-### 4.5 全局对齐约定
-
-- **保险类型枚举 `InsuranceType` 是 A 和 B 的对齐关键字**：A 输出的 `insurance_type` 与 B 产品的 `type` 必须取同一联合类型的值。要新增类型 → 先改 `types/index.ts` 并群里同步。
-- **ID 规范**：`TRP`/`INS`/`ORD`/`POL`/`CLM` + `yyyyMMdd` + 3 位序号；产品 ID 由 B 统一分配、只增不改。
-- 金额一律"元"的 `number`；日期 `yyyy-MM-dd`；日期时间 ISO 8601。
-- 界面与数据文案一律中文。
-
-## 5. 接口清单 —— 模块间函数签名 ★★
-
-单一 TS 工程，"接口" = 各目录导出的纯函数。签名已在代码里，这里列调用关系：
-
-### 5.1 A 提供（`src/engine/`）
-
-| 函数 | 调用方 | 调用时机 |
-|---|---|---|
-| `analyzeTrip(trip: TripPlan): RiskAssessment` | C | 首页表单提交后 |
-| `chatAdvisor(messages: ChatMessage[]): AdvisorReply` | C | AI 顾问页用户提问时 |
-
-### 5.2 B 提供（`src/services/` + `src/data/`）
-
-| 函数 | 调用方 | 调用时机 |
-|---|---|---|
-| `matchProducts(assessment): ProductCatalog` | C | 展示产品对比时 |
-| `getProductsByType(type): InsuranceProduct[]` | C | 单类型查询 |
-| `getProductById(id): InsuranceProduct \| undefined` | B/C | 保单/理赔关联 |
-| `addItem / removeItem(items, …): PortfolioItem[]` | C | 用户增删换产品 |
-| `calcTotalPrice(items): number` / `buildPortfolio(tripId, items): Portfolio` | C | 总价实时更新 |
-| `purchase(trip, portfolio): { order, policies }` | C | 一键购买 |
-| `getPoliciesByTrip(tripId): Policy[]` | C | 我的保单页 |
-
-### 5.3 C 自己实现（`src/claims/`，不依赖他人）
-
-`submitClaim(input): ClaimRecord`、`checkMaterials(materials): string | null`、
-`getAllClaims(): ClaimRecord[]`、`generateReminder(trip, policies): ClaimReminder`
-
-### 5.4 一条完整调用链（Day1 晚联调跑通的就是它）
-
-```ts
-import { analyzeTrip } from "./engine/riskEngine";        // A
-import { matchProducts, buildPortfolio, addItem } from "./services";  // B
-import type { PortfolioItem } from "./types";
-
-const assessment = analyzeTrip(trip);               // ① C 表单提交 → AI 风险分析
-const catalog = matchProducts(assessment);         // ② 按推荐类型取产品目录
-let items: PortfolioItem[] = [];
-for (const [type, products] of Object.entries(catalog)) {
-  items = addItem(items, { insurance_type: type as any, product_id: products[0].id });
-  // ③ 默认选每类第一款，用户在页面上自由增删换
-}
-const portfolio = buildPortfolio(trip.trip_id, items);  // ④ 组合 + 总价
-// ⑤ 用户点"一键购买" → purchase(trip, portfolio) → 保单 → 理赔 Demo
-```
-
-## 6. 协作规范
-
-- **分支**：`main` 永远保持可运行状态；各自在 `feature/a-xxx`、`feature/b-xxx`、`feature/c-xxx` 上开发，**Day1、Day2 晚上必须合并回 main 并联调**（这是分工文档的硬要求）。
-- **commit 前缀**：以 `[A]` / `[B]` / `[C]` 开头，方便期末统计各自贡献。例：`[A] 补全水上运动风险规则`。
-- **契约变更**：改 `src/types/index.ts` 必须三人同意后进行，改完立刻在群里喊大家 pull。
-- 每天开工第一件事：`git pull origin main`。
-- 冲突解不掉 → 群里拉人一起看，不要单独覆盖别人的代码。
-
-## 7. 三天里程碑（严格执行，来自分工文档）
-
-| | A | B | C | 当晚验收 |
-|---|---|---|---|---|
-| **Day 1** | 风险规则 + `analyzeTrip` 初版 | 产品库 + 匹配逻辑 | 五页面骨架 + 跳转 | **联调**：表单 → 风险清单 → 产品卡片渲染 |
-| **Day 2** | 推荐理由/等级 + 聊天顾问 | 组合/总价/模拟购买/保单 | 理赔流程 + 保单页 + 提醒弹窗 | **主流程全通**：规划→推荐→组合→购买→保单 |
-| **Day 3** | AI 推荐测试修复 | 订单逻辑自测 | 最终整合 + UI 打磨 + 排练 | 完整 Demo + PPT，**不再开发新功能** |
-
-## 8. 明确不做的事（防止过度开发）
+## 9. 明确不做的事
 
 - ❌ 真实保险公司 API、真实支付、真实自动理赔、真实航班数据接口
-- ❌ 后端服务、数据库（内存 + JSON 足够）
-- ❌ 在每个页面都塞 AI——AI 只集中在**风险分析、保险推荐、条款解释**三处，其他用普通业务逻辑
-- ❌ 主动理赔提醒只做简单弹窗模拟，不值得投入更多时间
+- ❌ 后端服务、数据库（内存 + 模拟数据足够）
+- ❌ AI 塞满所有页面——AI 只集中在**风险分析、保险推荐、条款解释**，其余是普通业务逻辑
+- ❌ 主动理赔提醒只做 C 的手动触发弹窗（首页"模拟触发旅行结束提醒"）
 
-## 9. 汇报分工（见 docs/demo-script.md）
+## 10. 汇报分工（见 docs/demo-script.md）
 
 A 讲 AI 技术与风险分析，B 讲保险业务与产品整合，C 讲产品演示与整体方案。
