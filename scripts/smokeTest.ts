@@ -1,48 +1,147 @@
 /**
- * 冒烟测试：模拟 Day1 晚联调的完整调用链
- * 表单数据 → analyzeTrip(A) → matchProducts(B) → buildPortfolio(B)
+ * 冒烟测试：A 引擎规则覆盖验证 + Day1 联调链路
  * 运行：npm test
+ *
+ * 覆盖四组场景：
+ *   ① 演示行程（深圳→哈尔滨，飞机+滑雪）—— 完整联调链路：analyzeTrip → matchProducts → 组合总价
+ *   ② 水上场景（三亚，潜水+游泳）—— 水上运动险
+ *   ③ 户外场景（成都，高铁+登山徒步）—— 户外运动险 / 出行方式识别（不推航班险）
+ *   ④ 边界情况（无活动 + 预算 0）—— 不崩溃、不过度推销
  */
 import { analyzeTrip } from "../src/engine/riskEngine";
-import { matchProducts, buildPortfolio, addItem, calcTotalPrice } from "../src/services";
-import type { PortfolioItem, TripPlan } from "../src/types";
+import {
+  matchProducts,
+  buildPortfolio,
+  addItem,
+  calcTotalPrice,
+  getProductById,
+} from "../src/services";
+import type { InsuranceType, PortfolioItem, TripPlan } from "../src/types";
 
-const trip: TripPlan = {
-  trip_id: "TRP20261220001",
-  departure: "深圳",
-  destination: "哈尔滨",
-  departure_date: "2026-12-20",
-  return_date: "2026-12-24",
-  duration: 5,
-  transport: ["飞机"],
-  activities: ["滑雪"],
-  budget: 100,
-};
+let failures = 0;
+function expect(cond: boolean, msg: string): void {
+  if (cond) {
+    console.log(`   ✅ ${msg}`);
+  } else {
+    failures++;
+    console.error(`   ❌ ${msg}`);
+  }
+}
 
-const assessment = analyzeTrip(trip);
-console.log("① AI 风险分析：");
-assessment.risks.forEach((r) =>
+function makeTrip(over: Partial<TripPlan>): TripPlan {
+  return {
+    trip_id: "TRP20261220001",
+    departure: "深圳",
+    destination: "哈尔滨",
+    departure_date: "2026-12-20",
+    return_date: "2026-12-24",
+    duration: 5,
+    transport: ["飞机"],
+    activities: ["滑雪"],
+    budget: 100,
+    ...over,
+  };
+}
+
+// ================= ① 演示行程：完整 Day1 联调链路 =================
+console.log("① 演示行程：深圳 → 哈尔滨，飞机 + 滑雪，预算 ¥100");
+const demo = makeTrip({});
+const demoA = analyzeTrip(demo);
+demoA.risks.forEach((r) =>
   console.log(`   [${r.level}] ${r.scene} · ${r.risk} → ${r.insurance_type}`),
 );
-if (assessment.risks.length === 0) throw new Error("风险识别结果为空");
+console.log(`   报告：${demoA.summary}`);
 
-const catalog = matchProducts(assessment);
-console.log("② 产品目录匹配：");
+expect(demoA.risks.length >= 6, `识别出 ${demoA.risks.length} 项风险（≥6）`);
+expect(
+  ["综合意外险", "旅行医疗险"].every((t) =>
+    (demoA.recommended_types as string[]).includes(t),
+  ),
+  "基础保障（综合意外险 + 旅行医疗险）始终在列",
+);
+expect(demoA.recommended_types.includes("滑雪专项险"), "滑雪场景推荐滑雪专项险");
+expect(
+  new Set(demoA.recommended_types).size === demoA.recommended_types.length,
+  "recommended_types 无重复",
+);
+
+const catalog = matchProducts(demoA);
+console.log("   产品目录匹配：");
 for (const [type, products] of Object.entries(catalog)) {
-  console.log(`   ${type}: ${products?.map((p) => p.company).join(" / ") ?? "（空）"}`);
+  const names = (products ?? []).map((p) => `${p.company} ${p.name}(¥${p.price})`);
+  console.log(
+    names.length > 0
+      ? `   - ${type}: ${names.join(" / ")}`
+      : `   - ${type}: ⚠️ 空（B 待补产品）`,
+  );
 }
 
 let items: PortfolioItem[] = [];
 for (const [type, products] of Object.entries(catalog)) {
   if (products && products.length > 0) {
     items = addItem(items, {
-      insurance_type: type as PortfolioItem["insurance_type"],
+      insurance_type: type as InsuranceType,
       product_id: products[0].id,
     });
   }
 }
-const portfolio = buildPortfolio(trip.trip_id, items);
-console.log(`③ 组合总价：¥${calcTotalPrice(items)}（预算 ¥${trip.budget}）`);
+const portfolio = buildPortfolio(demo.trip_id, items);
+console.log(
+  `   默认组合：${items
+    .map((i) => `${getProductById(i.product_id)?.name} ¥${getProductById(i.product_id)?.price}`)
+    .join(" + ")}`,
+);
+expect(
+  calcTotalPrice(items) > 0,
+  `联调链路（推荐 → 匹配 → 组合）计算总价 ¥${portfolio.total_price}`,
+);
 
-if (portfolio.total_price === 0) throw new Error("组合总价为 0，联调链路不通");
-console.log("✅ Day1 联调链路全部打通");
+// ================= ② 水上场景 =================
+console.log("② 水上场景：深圳 → 三亚，飞机 + 潜水/游泳");
+const sanyaA = analyzeTrip(
+  makeTrip({ trip_id: "TRP20261221001", destination: "三亚", activities: ["潜水", "游泳"], budget: 150 }),
+);
+expect(sanyaA.recommended_types.includes("水上运动险"), "潜水/游泳推荐水上运动险");
+expect(!sanyaA.recommended_types.includes("滑雪专项险"), "不误推滑雪专项险");
+expect(sanyaA.recommended_types.includes("航班延误险"), "飞机出行推荐航班延误险");
+
+// ================= ③ 户外场景（高铁，无飞机）=================
+console.log("③ 户外场景：深圳 → 成都，高铁 + 登山/徒步/城市观光");
+const chengduA = analyzeTrip(
+  makeTrip({
+    trip_id: "TRP20261222001",
+    destination: "成都",
+    transport: ["高铁"],
+    activities: ["登山", "徒步", "城市观光"],
+    budget: 80,
+  }),
+);
+expect(chengduA.recommended_types.includes("户外运动险"), "登山/徒步推荐户外运动险");
+expect(!chengduA.recommended_types.includes("航班延误险"), "未乘飞机不推航班延误险（出行方式识别）");
+expect(chengduA.recommended_types.includes("综合意外险"), "高铁场景由综合意外险兜底");
+expect(
+  !chengduA.recommended_types.includes("滑雪专项险") &&
+    !chengduA.recommended_types.includes("水上运动险"),
+  "城市观光不触发任何运动专项险",
+);
+
+// ================= ④ 边界情况 =================
+console.log("④ 边界情况：无活动 + 预算 0");
+const edgeA = analyzeTrip(makeTrip({ activities: [], budget: 0 }));
+expect(
+  !["滑雪专项险", "水上运动险", "户外运动险"].some((t) =>
+    (edgeA.recommended_types as string[]).includes(t),
+  ),
+  "无活动时不推荐任何运动专项险（不过度推销）",
+);
+expect(edgeA.summary.length > 0, "预算 0 也能正常生成报告");
+expect(edgeA.risks.length >= 2, "基础保障至少 2 项风险");
+
+// ================= 结果 =================
+console.log("");
+if (failures > 0) {
+  console.error(`❌ ${failures} 项断言失败`);
+  process.exit(1);
+} else {
+  console.log("✅ A 引擎规则覆盖 + Day1 联调链路全部通过");
+}
