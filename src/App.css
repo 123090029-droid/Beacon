@@ -1,0 +1,78 @@
+/* [C 负责] 全局样式 —— 目前只是防"裸奔"的底子，请按产品介绍重写：
+   白色背景、深蓝色主色调、卡片式布局 */
+:root {
+  --primary: #0b4da2;
+  --primary-dark: #083a7a;
+  --bg: #f7f9fc;
+  --card: #ffffff;
+  --text: #1a2333;
+  --muted: #6b7686;
+  --border: #e3e8f0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.app {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  padding: 14px 20px;
+  background: var(--primary);
+  color: #fff;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.brand {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.brand-sub {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.content {
+  flex: 1;
+  padding: 16px;
+}
+
+.tabbar {
+  display: flex;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  position: sticky;
+  bottom: 0;
+}
+
+.tab {
+  flex: 1;
+  padding: 12px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tab.active {
+  color: var(--primary);
+  font-weight: 600;
+}
