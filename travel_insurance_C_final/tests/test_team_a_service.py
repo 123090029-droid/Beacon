@@ -108,6 +108,27 @@ class TestAnalyzeTrip(unittest.TestCase):
         result = analyze_trip(make_trip(transport="飞机"))
         self.assertIn("航班延误险", result["needs"])
 
+    def test_same_city_round_trip(self):
+        """往返同城（出发地=目的地）：不崩溃，基础保障仍在。"""
+        result = analyze_trip(make_trip(
+            departure="深圳", destination="深圳",
+            transport=["自驾"], activities=["城市观光"],
+        ))
+        # 自驾 1 条 + 基础保障 2 条；只推综合意外险和旅行医疗险，无误推
+        self.assertEqual(len(result["risks"]), 3)
+        self.assertEqual(set(result["needs"]), {"综合意外险", "旅行医疗险"})
+        self.assertTrue(result["summary"])
+
+    def test_minimal_day_trip(self):
+        """极简行程：1 天、无交通、无活动、无预算 → 仅基础保障，不崩溃。"""
+        result = analyze_trip(make_trip(
+            departure="深圳", destination="深圳", duration=1,
+            transport=[], activities=[], budget=0,
+        ))
+        self.assertEqual(len(result["risks"]), 2)
+        self.assertEqual(result["risk_level"], "中等")
+        self.assertNotIn("预算", result["summary"])
+
 
 class TestChat(unittest.TestCase):
     def test_ski_clause_question(self):
