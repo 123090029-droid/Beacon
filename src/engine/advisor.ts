@@ -2,30 +2,28 @@
  * [A 负责] AI 聊天保险顾问
  *
  * 核心接口②：chatAdvisor —— 对话历史 → 顾问回复
+ * C 在 AI 顾问页调用本函数，把 trip / assessment / portfolio 附在最后一条消息上。
  *
- * TODO(A)：Day2 实现。作业允许纯规则模拟，不需要真的接大模型 API。
- * 推荐做法：关键词匹配 + 预设话术库，重点覆盖三类问题——
- *   1. 条款解释（"滑雪摔伤普通意外险能赔吗？"）
- *   2. 产品对比（"A 公司和 B 公司的滑雪险哪个好？"，可结合 context 里的 trip/portfolio）
- *   3. 理赔问题（"怎么申请理赔？"）
- * 建议把话术库单独放一个 advisorQA.ts 文件，方便维护。
+ * 实现方式：关键词意图匹配 + 上下文增强（作业允许纯规则模拟，无需接大模型 API）。
+ * 话术库与意图规则见 advisorQA.ts。
  */
 import type { AdvisorReply, ChatMessage } from "../types";
+import { answerQuestion } from "./advisorQA";
 
 export function chatAdvisor(messages: ChatMessage[]): AdvisorReply {
-  const last = messages[messages.length - 1]?.content ?? "";
-
-  // 示例规则：演示场景"滑雪条款"问题，Day2 替换为完整话术库
-  if (last.includes("滑雪") && (last.includes("赔") || last.includes("条款"))) {
+  // 从历史中取最后一条用户消息作为当前问题
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  if (!lastUser) {
     return {
-      reply:
-        "普通意外险通常不承保滑雪这类高风险运动。建议选择明确把滑雪列入保障范围的滑雪专项险，" +
-        "同时注意免责条款：专业竞赛、酒精影响、离开正规雪场等情形通常除外。",
-      suggested_types: ["滑雪专项险"],
+      reply: "你好！告诉我你的旅行计划或保险问题，我来帮你分析。",
     };
   }
 
-  return {
-    reply: "TODO(A)：顾问话术库尚未实现，详见 src/engine/README.md 检查清单（Day2 交付）。",
-  };
+  // 上下文取自最后一条消息（C 按契约附带）
+  const last = messages[messages.length - 1];
+  return answerQuestion(lastUser.content, {
+    trip: last?.trip,
+    assessment: last?.assessment,
+    portfolio: last?.portfolio,
+  });
 }

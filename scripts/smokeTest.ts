@@ -9,6 +9,7 @@
  *   ④ 边界情况（无活动 + 预算 0）—— 不崩溃、不过度推销
  */
 import { analyzeTrip } from "../src/engine/riskEngine";
+import { chatAdvisor } from "../src/engine/advisor";
 import {
   matchProducts,
   buildPortfolio,
@@ -16,7 +17,13 @@ import {
   calcTotalPrice,
   getProductById,
 } from "../src/services";
-import type { InsuranceType, PortfolioItem, TripPlan } from "../src/types";
+import type {
+  ChatMessage,
+  InsuranceType,
+  Portfolio,
+  PortfolioItem,
+  TripPlan,
+} from "../src/types";
 
 let failures = 0;
 function expect(cond: boolean, msg: string): void {
@@ -137,11 +144,70 @@ expect(
 expect(edgeA.summary.length > 0, "预算 0 也能正常生成报告");
 expect(edgeA.risks.length >= 2, "基础保障至少 2 项风险");
 
+// ================= ⑤ AI 顾问话术库 =================
+console.log("⑤ AI 顾问话术库");
+function ask(text: string, ctx?: Partial<ChatMessage>): string {
+  const messages: ChatMessage[] = [{ role: "user", content: text, ...ctx }];
+  const reply = chatAdvisor(messages);
+  expect(reply.reply.length > 10, `「${text.slice(0, 14)}…」正常回复`);
+  return reply.reply;
+}
+
+// C 预置的演示问题①：条款解释（应引用 B 的真实产品）
+const ski = ask("滑雪摔伤普通意外险能赔吗？");
+expect(ski.includes("滑雪专项险"), "滑雪条款问题 → 指向滑雪专项险");
+expect(ski.includes("基础滑雪险"), "回复引用了 B 产品库中的真实产品");
+const skiSug = chatAdvisor([{ role: "user", content: "滑雪摔伤能赔吗" }]).suggested_types;
+expect(
+  (skiSug ?? []).includes("滑雪专项险"),
+  "suggested_types 含滑雪专项险（C 可渲染快捷按钮）",
+);
+
+// C 预置的演示问题②：延误理赔 → 自动理赔特色
+const delay = ask("延误了怎么理赔？");
+expect(delay.includes("自动"), "延误理赔 → 强调自动理赔特色");
+
+// 通用理赔流程
+const claims = ask("怎么申请理赔？");
+expect(claims.includes("理赔中心") && claims.includes("发票"), "理赔流程 → 5 步 + 材料清单");
+
+// 产品对比 → 引用 B 的真实产品
+const cmp = ask("三家公司的滑雪险哪个好？");
+expect(
+  cmp.includes("基础滑雪险") && cmp.includes("综合滑雪险"),
+  "产品对比 → 列出 B 产品库中的真实产品",
+);
+
+// 上下文感知：有评估结果时，推荐问题引用 AI 分析
+const recCtx = ask("我需要买什么保险？", { trip: demo, assessment: demoA });
+expect(
+  recCtx.includes("航班延误险") && recCtx.includes("深圳"),
+  "推荐问题（含上下文）→ 引用行程与 AI 评估结果",
+);
+
+// 上下文缺失：引导用户先创建行程
+const recNoCtx = ask("推荐一下保险");
+expect(
+  recNoCtx.includes("首页") || recNoCtx.includes("行程"),
+  "推荐问题（无上下文）→ 引导先创建旅行计划",
+);
+
+// 预算问题（含组合上下文）→ 报总价
+const price = ask("我这套组合多少钱？", { trip: demo, portfolio });
+expect(
+  price.includes(`¥${portfolio.total_price}`),
+  `价格问题（含组合上下文）→ 报总价 ¥${portfolio.total_price}`,
+);
+
+// 兜底：无关问题 → 能力引导
+const fb = ask("今天天气怎么样");
+expect(fb.includes("还在学习") || fb.includes("擅长"), "无关问题 → 能力引导兜底");
+
 // ================= 结果 =================
 console.log("");
 if (failures > 0) {
   console.error(`❌ ${failures} 项断言失败`);
   process.exit(1);
 } else {
-  console.log("✅ A 引擎规则覆盖 + Day1 联调链路全部通过");
+  console.log("✅ A 引擎规则覆盖 + 联调链路 + 顾问话术库全部通过");
 }
