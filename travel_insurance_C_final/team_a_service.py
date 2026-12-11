@@ -272,11 +272,12 @@ def _build_summary(trip, risks, needs):
 # ---------------------------------------------------------------------------
 
 
-def _b_products(insurance_type):
+def _b_products(insurance_type=None):
     """Best-effort call into B's catalog (team_b_service.get_products).
 
     Returns [] when B is absent or fails — the advisor degrades gracefully
-    and never breaks the chat because of B.
+    and never breaks the chat because of B. insurance_type=None returns
+    the full catalog (used for LLM grounding).
     """
     try:
         from importlib import import_module
@@ -285,7 +286,7 @@ def _b_products(insurance_type):
         fn = getattr(module, "get_products", None)
         if not callable(fn):
             return []
-        raw = fn(required_types=[insurance_type])
+        raw = fn(required_types=[insurance_type] if insurance_type else None)
         if isinstance(raw, dict):
             raw = raw.get("products", [])
         return [p for p in raw if isinstance(p, dict)] if raw else []
@@ -480,6 +481,13 @@ QA_RULES = [
 def chat(question, trip_info=None):
     """AI advisor chat entry: question + current trip (optional) -> user-facing reply.
 
+    Hybrid architecture (team decision, 2026-12-11):
+      1. If a GLM API key is configured (env), ask the LLM with grounded
+         context (live product catalog + trip risk assessment) — see
+         llm_advisor.py. Handles open-ended questions the rule base can't.
+      2. On ANY failure (no key, network, timeout, bad response) fall back
+         to the rule-based advisor below — the demo never breaks offline.
+
     Replies never promise payouts or exaggerate risk; wording conclusions
     always defer to the insurance contract.
     """
@@ -488,6 +496,52 @@ def chat(question, trip_info=None):
         return _fallback_reply()
 
     trip = _normalize_trip(trip_info) if trip_info else None
+    reply = _llm_or_none(question, trip)
+    if reply:
+        return reply
+    return _rule_based_chat(q, trip)
+
+
+def chat_with_history(question, chat_history, trip_info=None):
+    """Chat entry with conversation history for the LLM path.
+
+    chat_history: list of (role, content) tuples, same as the UI keeps.
+    The rule-based fallback path stays stateless (as before).
+    """
+    q = (question or "").strip().lower()
+    if not q:
+        return _fallback_reply()
+
+    trip = _normalize_trip(trip_info) if trip_info else None
+    reply = _llm_or_none(question, trip, chat_history=chat_history)
+    if reply:
+        return reply
+    return _rule_based_chat(q, trip)
+
+
+def _llm_or_none(question, trip, chat_history=None):
+    """Best-effort LLM call with grounding. Returns None on any failure."""
+    try:
+        from llm_advisor import ask_llm, llm_available
+
+        if not llm_available():
+            return None
+        assessment = analyze_trip(trip) if trip else None
+        # Ground with the full catalog; the prompt forbids inventing products
+        catalog = _b_products(None) or None
+        return ask_llm(
+            question,
+            chat_history or [],
+            trip=trip,
+            assessment=assessment,
+            catalog_products=catalog,
+        )
+    except Exception:
+        return None
+
+
+def _rule_based_chat(q, trip):
+    """The deterministic rule-based advisor (the fallback path)."""
     for any_keys, sub_keys, make_reply in QA_RULES:
         if any(k in q for k in any_keys) and (not sub_keys or any(k in q for k in sub_keys)):
             return make_reply(q, trip)

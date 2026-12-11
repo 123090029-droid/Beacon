@@ -271,6 +271,14 @@ def render_assistant():
     # ---------------- Right: chat advisor (ChatGPT-style) ----------------
     with right:
         st.subheader("② Chat with your advisor")
+        try:
+            from llm_advisor import llm_available
+            if llm_available():
+                st.caption("🧠 LLM mode — open-ended questions welcome.")
+            else:
+                st.caption("🧭 Rule mode — add a GLM API key for free-form chat.")
+        except Exception:
+            pass
         st.caption("Ask anything about coverage, wording or claims — e.g. *\"If I get hurt skiing, does general accident insurance pay?\"*")
 
         # Render chat history as bubbles

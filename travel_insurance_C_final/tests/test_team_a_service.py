@@ -176,5 +176,41 @@ class TestChat(unittest.TestCase):
         self.assertTrue(chat(""))
 
 
+class TestLLMFallback(unittest.TestCase):
+    """Hybrid architecture: the demo must never break because of the LLM."""
+
+    def test_no_api_key_uses_rules(self):
+        # No key in the environment -> chat() must answer via the rule base.
+        import os
+        saved = {k: os.environ.pop(k, None) for k in
+                 ("ZHIPUAI_API_KEY", "GLM_API_KEY", "OPENAI_COMPATIBLE_API_KEY")}
+        try:
+            reply = chat("If I get hurt skiing, does general accident insurance pay?")
+            self.assertIn("Ski Insurance", reply)  # deterministic rule-based answer
+        finally:
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
+
+    def test_broken_api_key_degrades_to_rules(self):
+        # A key that can't authenticate / unreachable endpoint -> instant fallback,
+        # no exception escapes chat() and the answer is still the rule-based one.
+        import os
+        saved = {k: os.environ.pop(k, None) for k in
+                 ("ZHIPUAI_API_KEY", "GLM_API_KEY", "OPENAI_COMPATIBLE_API_KEY")}
+        os.environ["ZHIPUAI_API_KEY"] = "invalid-key-for-fallback-test"
+        os.environ["GLM_TIMEOUT_SEC"] = "2"
+        os.environ["GLM_BASE_URL"] = "http://127.0.0.1:9"  # unroutable port
+        try:
+            reply = chat("How do I claim a flight delay?")
+            self.assertIn("automatic", reply)  # still the rule-based answer
+        finally:
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
+                else:
+                    os.environ.pop(k, None)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
