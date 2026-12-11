@@ -412,11 +412,11 @@ def render_portfolio():
 
     if chosen:
         with st.form("purchase_form"):
-            agree = st.checkbox("I understand this is a prototype checkout — no real payment is processed.")
+            agree = st.checkbox("I have read the relevant terms and agree to the insurance portfolio above.")
             buy = st.form_submit_button("Confirm portfolio & purchase", type="primary")
         if buy:
             if not agree:
-                st.warning("Please confirm the prototype checkout note first.")
+                st.warning("Please confirm you have read and agreed to the terms before purchasing.")
             else:
                 try:
                     order = create_order(chosen, trip)
