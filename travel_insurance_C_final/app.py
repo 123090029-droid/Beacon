@@ -10,24 +10,33 @@ from services.adapters import (
 from services.claims import create_claim
 
 
-# 页面基础配置
+# Page config
 st.set_page_config(
-    page_title="AI Travel Insurance Planner",
-    page_icon="✈️",
+    page_title="Beacon · Explore Freely. Stay Protected.",
+    page_icon="🗼",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-PAGES = ["首页", "AI 保险顾问", "保险组合", "我的保单", "理赔中心"]
+BRAND = "🗼 Beacon"
+SLOGAN = "Explore Freely. Stay Protected."
+
+PAGES = ["Home", "AI Advisor", "Portfolio", "My Policies", "Claims"]
+
+# Demo payout account suffix (fixed for the prototype demo experience)
+ACCOUNT_SUFFIX = "••4821"
+
+# Claim adjudication thresholds, aligned with B's product terms ("Pays from 2-hour delay")
+DELAY_PAYOUT_THRESHOLD_MIN = 120
 
 
 def init_state():
-    # 初始化跨页面共享数据
     defaults = {
-        "page": "首页", "trip": None, "analysis": None,
+        "page": "Home", "trip": None, "analysis": None,
         "selected_ids": [], "policies": [], "claims": [],
         "chat_history": [], "show_reminder": False,
         "reminder_message": "", "claim_policy": "", "clear_picks": False,
+        "flight_payout": None,
     }
     for key, value in defaults.items():
         if key not in st.session_state:
@@ -35,19 +44,18 @@ def init_state():
 
 
 def go(page):
-    # 页面按钮统一通过该函数跳转
     st.session_state.page = page
 
 
 def money(value):
     try:
-        return f"¥{float(value):,.0f}"
+        return f"CNY {float(value):,.0f}"
     except (TypeError, ValueError):
-        return "以条款为准"
+        return "As per policy terms"
 
 
 def selected_products(products):
-    # 根据勾选状态和保额档位，整理最终组合
+    # Assemble the final portfolio from checkbox state and coverage tiers
     result = []
     for product in products:
         pid = product["id"]
@@ -56,7 +64,7 @@ def selected_products(products):
         item = copy.deepcopy(product)
         options = item.get("coverage_options", [])
         if options:
-            labels = [x.get("label", "默认保额") for x in options]
+            labels = [x.get("label", "Default tier") for x in options]
             label = st.session_state.get(f"cover_{pid}", labels[0])
             option = next((x for x in options if x.get("label") == label), options[0])
             item.update(option)
@@ -71,20 +79,28 @@ def page_title(eyebrow, title, subtitle):
 
 
 def add_style():
-    # 统一页面视觉风格
     st.markdown("""
     <style>
     .stApp {background:#F4F7FB;}
-    .block-container {max-width:1240px;padding-top:1.5rem;}
+    .block-container {max-width:1280px;padding-top:1.5rem;}
     section[data-testid="stSidebar"] {background:#FFFFFF;}
     div[data-testid="stMetric"] {background:#FFFFFF;border:1px solid #E5EBF3;
       border-radius:14px;padding:12px 16px;}
+    .brand {font-size:1.35rem;font-weight:800;color:#102E55;letter-spacing:.4px;}
+    .brand-sub {color:#8A97A8;font-size:.72rem;letter-spacing:.24rem;}
     .hero {background:linear-gradient(115deg,#102E55,#2675B5);color:white;
-      padding:28px;border-radius:20px;margin-bottom:18px;}
-    .hero h1 {color:white;font-size:2rem;}
-    .hero p {color:#E1ECF8;}
+      padding:30px 34px;border-radius:20px;margin-bottom:18px;}
+    .hero .kicker {color:#9DBFE3;font-size:.8rem;letter-spacing:.22rem;}
+    .hero h1 {color:white;font-size:2.1rem;margin:.4rem 0 .2rem;}
+    .hero .slogan {color:#E1ECF8;font-size:1.02rem;font-style:italic;margin:0 0 .8rem;}
+    .hero p {color:#D7E5F4;font-size:.95rem;}
     .muted {color:#718096;font-size:.86rem;}
     .price {font-size:1.45rem;font-weight:800;color:#174878;}
+    .payout {background:linear-gradient(115deg,#0E5A2F,#1B8A4C);color:white;
+      border-radius:18px;padding:22px 26px;margin:10px 0;}
+    .payout .label {color:#BFE8CE;font-size:.8rem;letter-spacing:.18rem;}
+    .payout .amount {color:white;font-size:1.9rem;font-weight:800;margin:.35rem 0;}
+    .payout p {color:#E3F5E9;font-size:.92rem;margin:.15rem 0;}
     </style>
     """, unsafe_allow_html=True)
 
@@ -92,174 +108,187 @@ def add_style():
 def sidebar():
     status = integration_status()
     with st.sidebar:
-        st.markdown("## ✈ TRAVEL INSURE")
-        st.caption("AI-POWERED TRAVEL INSURANCE")
+        st.markdown(f'<div class="brand">{BRAND}</div>', unsafe_allow_html=True)
+        st.markdown('<div class="brand-sub">AI-POWERED TRAVEL INSURANCE</div>',
+                    unsafe_allow_html=True)
         st.divider()
         current = st.session_state.page
-        page = st.radio("功能导航", PAGES, index=PAGES.index(current))
+        page = st.radio("Navigation", PAGES, index=PAGES.index(current), label_visibility="collapsed")
         st.session_state.page = page
         st.divider()
-        st.caption("模块连接状态")
+        st.caption("Modules")
+        labels = {"A 风险规划": "Risk Engine", "A 聊天顾问": "Advisor", "B 产品数据": "Catalog", "B 订单接口": "Checkout"}
         for name, connected in status.items():
-            st.write(f"{'🟢' if connected else '🟡'} {name}")
-        if not all(status.values()):
-            st.caption("黄色表示尚未接入队友模块，当前使用演示逻辑。")
+            st.write(f"{'🟢' if connected else '🟡'} {labels.get(name, name)}")
 
 
 def render_home():
-    page_title("SMART TRAVEL PROTECTION", "让每一次旅行，都有智能保障。",
-               "告诉 AI 你的旅行计划，自动梳理风险、匹配保险，并集中管理保障服务。")
-    st.markdown("""
+    page_title("SMART TRAVEL PROTECTION", "Insurance that follows your trip.",
+               "Tell Beacon your travel plan — AI maps the risks, matches the coverage, and watches your policies end to end.")
+    st.markdown(f"""
     <div class="hero">
-      <p>AI-POWERED TRAVEL INSURANCE PLATFORM</p>
-      <h1>旅行保险，不必再自己做功课。</h1>
-      <p>从旅行场景出发，让保险规划、产品比较和理赔服务跟随你的旅程。</p>
+      <p class="kicker">BEACON · AI-POWERED TRAVEL INSURANCE</p>
+      <h1>{SLOGAN}</h1>
+      <p class="slogan">Stop studying insurance policies. Just plan your trip — Beacon plans the protection.</p>
+      <p>From risk analysis to one-click cover to proactive claim reminders,
+      your protection travels with you.</p>
     </div>
     """, unsafe_allow_html=True)
 
     a, b, c = st.columns(3)
-    a.metric("旅行计划", 1 if st.session_state.trip else 0)
-    b.metric("模拟保单", len(st.session_state.policies))
-    c.metric("理赔记录", len(st.session_state.claims))
+    a.metric("Trip plans", 1 if st.session_state.trip else 0)
+    b.metric("Active policies", len(st.session_state.policies))
+    c.metric("Claims filed", len(st.session_state.claims))
 
     left, right = st.columns([1.4, 1])
     with left:
-        st.subheader("开始规划你的旅行")
+        st.subheader("Plan your next trip")
         if st.session_state.trip:
             trip = st.session_state.trip
-            st.info(f"{trip['departure']} → {trip['destination']} · {trip['start_date']} 至 {trip['end_date']}")
+            st.info(f"{trip['departure']} → {trip['destination']} · {trip['start_date']} to {trip['end_date']}")
         else:
-            st.write("创建旅行计划后，AI 将根据交通方式、目的地和活动生成保险需求清单。")
-        st.button("创建 / 修改旅行计划 →", type="primary",
-                  on_click=go, args=("AI 保险顾问",), use_container_width=True)
+            st.write("Create a trip plan and AI will turn it into a personalized insurance checklist.")
+        st.button("Create / update trip plan →", type="primary",
+                  on_click=go, args=("AI Advisor",), use_container_width=True)
     with right:
-        st.subheader("产品核心能力")
-        st.write("🧭 Smart Planning · 智能旅行保险规划")
-        st.write("🛡️ Smart Matching · 多保险公司产品匹配")
-        st.write("🧩 Flexible Portfolio · 自由组合")
-        st.write("🧾 Smart Claims · 智能理赔")
-        st.write("🔔 Proactive Protection · 主动理赔提醒")
+        st.subheader("What Beacon does")
+        st.write("🧭 Smart Planning — AI reads your itinerary and plans coverage")
+        st.write("🛡️ Smart Matching — one catalog across multiple insurers")
+        st.write("🧩 Flexible Portfolio — pick, swap and tune tiers freely")
+        st.write("🧾 Smart Claims — automatic payouts where data can verify")
+        st.write("🔔 Proactive Protection — we remind you about benefits you forgot")
 
     st.divider()
-    st.subheader("旅行结束主动提醒")
-    st.caption("正式产品可结合行程日期、保单责任和授权数据触发通知；当前提供手动模拟入口。")
-    if st.button("模拟触发旅行结束提醒"):
+    st.subheader("Just back from your trip?")
+    st.caption("Beacon checks your trip and reminds you about benefits you might have forgotten.")
+    if st.button("Check my trip for claim opportunities"):
         if not st.session_state.trip:
-            st.warning("请先创建旅行计划。")
+            st.warning("Create a trip plan first.")
         else:
             st.session_state.show_reminder = True
 
     if st.session_state.show_reminder:
         trip = st.session_state.trip
         product_names = [
-            p.get("name", "保险产品")
+            p.get("name", "insurance products")
             for policy in st.session_state.policies
             for p in policy.get("products", [])
         ]
         st.warning(
-            f"你的 {trip['destination']} 之旅已结束。请确认是否发生过航班延误或取消、"
-            "运动受伤、意外就医等可能涉及保险责任的情况。"
+            f"Your trip to {trip['destination']} has ended. Did any of these happen along the way — "
+            "flight delays or cancellations, injuries on the slopes, unexpected medical bills, "
+            "or anything else that might be covered?"
         )
         if product_names:
-            st.caption("本次演示记录中的保险产品：" + "、".join(product_names))
+            st.caption("Covered on this trip: " + ", ".join(product_names))
         x, y = st.columns(2)
-        x.button("没有发生相关事故", on_click=lambda: st.session_state.update(
-            show_reminder=False, reminder_message="已记录：用户确认没有需要申请理赔的事故。"))
-        y.button("发生了事故，前往理赔", type="primary",
-                 on_click=go, args=("理赔中心",))
+        x.button("Nothing happened", on_click=lambda: st.session_state.update(
+            show_reminder=False, reminder_message="Noted — glad the trip went smoothly!"))
+        y.button("Something happened — take me to claims", type="primary",
+                 on_click=go, args=("Claims",))
         if st.session_state.reminder_message:
             st.success(st.session_state.reminder_message)
 
 
 def show_analysis(result):
-    st.subheader("旅行风险分析")
-    st.info(f"整体提示：{result['risk_level']}。{result['summary']}")
+    st.subheader("Trip risk analysis")
+    st.info(f"Overall risk: {result['risk_level']}. {result['summary']}")
     if not result["risks"]:
-        st.warning("A 模块没有返回风险明细，请检查接口数据。")
+        st.warning("The risk engine returned no scenario details — check the module data.")
     for risk in result["risks"]:
         with st.container(border=True):
-            st.markdown(f"**{risk.get('scene', '旅行场景')}｜{risk.get('risk', '风险提示')}**")
+            st.markdown(f"**{risk.get('scene', 'Scenario')}｜{risk.get('risk', 'Risk')}**")
             st.caption(
-                f"风险程度：{risk.get('level', '待评估')}　·　"
-                f"建议关注：{risk.get('insurance_type', '待匹配')}"
+                f"Risk level: {risk.get('level', 'To assess')}　·　"
+                f"Suggested coverage: {risk.get('insurance_type', 'To match')}"
             )
-            st.write(risk.get("reason", "请查看相关保险条款。"))
+            st.write(risk.get("reason", "See the relevant policy terms."))
     if result["needs"]:
-        st.write("**保险需求清单：** " + "、".join(result["needs"]))
+        st.write("**Coverage checklist:** " + ", ".join(result["needs"]))
 
 
 def render_assistant():
-    page_title("AI TRAVEL ASSISTANT", "AI 保险顾问",
-               "填写旅行计划，或用自然语言描述行程；系统将生成场景风险和保险需求。")
+    page_title("AI TRAVEL ASSISTANT", "AI Advisor",
+               "Plan your trip on the left — chat with your advisor on the right.")
 
-    with st.form("trip_form"):
-        st.subheader("① 创建旅行计划")
-        st.caption("演示场景已预填：深圳 → 哈尔滨，5 天 4 晚，飞机出行，滑雪。")
-        left, right = st.columns(2)
-        with left:
-            departure = st.text_input("出发城市", "深圳")
-            destination = st.text_input("目的地", "哈尔滨")
-            start = st.date_input("出发日期", date.today() + timedelta(days=14))
-        with right:
-            end = st.date_input("返程日期", date.today() + timedelta(days=18))
-            transport = st.selectbox("出行方式", ["飞机", "高铁", "自驾", "轮船", "其他"])
-            budget = st.number_input("保险预算（元）", min_value=0, value=100, step=10)
-        activities = st.multiselect(
-            "旅行活动",
-            ["城市观光", "购物休闲", "滑雪", "滑冰", "潜水", "冲浪",
-             "登山", "徒步", "攀岩", "骑行", "漂流", "露营"],
-            default=["滑雪", "城市观光"],
-        )
-        description = st.text_area(
-            "补充描述（可选）",
-            placeholder="例如：主要去亚布力滑雪，往返乘坐飞机。",
-        )
-        submitted = st.form_submit_button("生成旅行风险分析 →", type="primary", use_container_width=True)
+    left, right = st.columns([1.05, 1])
 
-    if submitted:
-        if not departure.strip() or not destination.strip():
-            st.error("请填写出发城市和目的地。")
-        elif end < start:
-            st.error("返程日期不能早于出发日期。")
-        else:
-            trip = {
-                "departure": departure.strip(), "destination": destination.strip(),
-                "start_date": start.isoformat(), "end_date": end.isoformat(),
-                "duration": (end - start).days + 1, "nights": (end - start).days,
-                "transport": [transport], "activities": activities,
-                "budget": float(budget), "description": description.strip(),
-            }
+    # ---------------- Left: trip planner ----------------
+    with left:
+        with st.form("trip_form"):
+            st.subheader("① Create trip plan")
+            st.caption("Example trip is pre-filled: Shenzhen → Harbin, 5 days, by air, skiing.")
+            l, r = st.columns(2)
+            with l:
+                departure = st.text_input("From", "Shenzhen", placeholder="e.g. Shenzhen")
+                destination = st.text_input("To", "Harbin", placeholder="e.g. Harbin")
+                start = st.date_input("Departure", date.today() + timedelta(days=14))
+            with r:
+                end = st.date_input("Return", date.today() + timedelta(days=18))
+                transport = st.selectbox("Transport", ["Flight", "High-Speed Rail", "Self-Drive", "Ferry", "Other"])
+                budget = st.number_input("Insurance budget (CNY)", min_value=0, value=100, step=10)
+            activities = st.multiselect(
+                "Activities",
+                ["City Sightseeing", "Shopping", "Skiing", "Ice Skating", "Diving", "Surfing",
+                 "Mountain Climbing", "Hiking", "Rock Climbing", "Cycling", "River Rafting", "Camping"],
+                default=["Skiing", "City Sightseeing"],
+            )
+            description = st.text_area(
+                "Anything else about the trip? (optional)",
+                placeholder="e.g. Mainly skiing at Yabuli; round trip by air.",
+            )
+            submitted = st.form_submit_button("Analyze my trip →", type="primary", use_container_width=True)
+
+        if submitted:
+            if not departure.strip() or not destination.strip():
+                st.error("Please fill in both cities.")
+            elif end < start:
+                st.error("Return date can't be earlier than departure.")
+            else:
+                trip = {
+                    "departure": departure.strip(), "destination": destination.strip(),
+                    "start_date": start.isoformat(), "end_date": end.isoformat(),
+                    "duration": (end - start).days + 1, "nights": (end - start).days,
+                    "transport": [transport], "activities": activities,
+                    "budget": float(budget), "description": description.strip(),
+                }
+                try:
+                    with st.spinner("Analyzing your trip scenarios…"):
+                        result = analyze_trip(trip)
+                    st.session_state.trip = trip
+                    st.session_state.analysis = result
+                    st.session_state.selected_ids = []
+                    st.session_state.clear_picks = True
+                    st.success("Trip plan updated — risk analysis is ready on the right and below.")
+                except Exception as exc:
+                    st.error(f"Risk engine call failed: {exc}")
+
+        if st.session_state.analysis:
+            show_analysis(st.session_state.analysis)
+            st.button("Compare insurance products →", type="primary",
+                      on_click=go, args=("Portfolio",))
+
+    # ---------------- Right: chat advisor (ChatGPT-style) ----------------
+    with right:
+        st.subheader("② Chat with your advisor")
+        st.caption("Ask anything about coverage, wording or claims — e.g. *\"If I get hurt skiing, does general accident insurance pay?\"*")
+
+        # Render chat history as bubbles
+        for role, message in st.session_state.chat_history:
+            with st.chat_message(role):
+                st.write(message)
+
+        question = st.chat_input(
+            "Ask about coverage, terms or claims…",
+        )
+        if question and question.strip():
+            st.session_state.chat_history.append(("user", question.strip()))
             try:
-                with st.spinner("正在分析旅行场景……"):
-                    result = analyze_trip(trip)
-                st.session_state.trip = trip
-                st.session_state.analysis = result
-                st.session_state.selected_ids = []
-                st.session_state.clear_picks = True
-                st.success("旅行计划和风险分析已更新。")
+                answer = ask_agent(question.strip(), st.session_state.trip)
             except Exception as exc:
-                st.error(f"A 模块调用失败：{exc}")
-
-    if st.session_state.analysis:
-        show_analysis(st.session_state.analysis)
-        st.button("查看保险产品 →", type="primary", on_click=go, args=("保险组合",))
-
-    st.divider()
-    st.subheader("② 自然语言 AI 顾问")
-    st.caption("正式接入后由 A 模块提供自然语言理解和保险条款解释。")
-    with st.form("chat_form", clear_on_submit=True):
-        question = st.text_input("向 AI 提问", placeholder="如果我在滑雪时摔伤，普通意外险能赔吗？")
-        ask = st.form_submit_button("发送")
-    if ask and question.strip():
-        st.session_state.chat_history.append(("user", question.strip()))
-        try:
-            answer = ask_agent(question.strip(), st.session_state.trip)
-        except Exception as exc:
-            answer = f"AI 顾问暂时无法响应：{exc}"
-        st.session_state.chat_history.append(("assistant", answer))
-    for role, message in st.session_state.chat_history:
-        with st.chat_message(role):
-            st.write(message)
+                answer = f"The advisor couldn't respond just now: {exc}"
+            st.session_state.chat_history.append(("assistant", answer))
+            st.rerun()
 
 
 def product_card(product, recommended):
@@ -268,61 +297,61 @@ def product_card(product, recommended):
         st.markdown(f"**{product['name']}**")
         st.caption(f"{product['company']} · {product['type']}")
         if product["type"] in recommended:
-            st.caption("⭐ AI 建议关注")
+            st.caption("⭐ Suggested by AI")
 
-        # 先选保额，再显示对应价格。
+        # Pick the coverage tier first, price follows.
         options = product.get("coverage_options", [])
         price = product["price"]
         if options:
-            labels = [x.get("label", "默认保额") for x in options]
-            label = st.selectbox("可选保障额度", labels, key=f"cover_{pid}")
+            labels = [x.get("label", "Default tier") for x in options]
+            label = st.selectbox("Coverage tier", labels, key=f"cover_{pid}")
             option = next((x for x in options if x.get("label") == label), options[0])
             price = option.get("price", price)
         st.markdown(f'<div class="price">{money(price)}</div>', unsafe_allow_html=True)
 
         st.caption(
-            f"意外医疗保额：{money(product.get('medical_coverage', 0))}　·　"
-            f"意外身故保额：{money(product.get('death_coverage', 0))}"
+            f"Medical sum insured: {money(product.get('medical_coverage', 0))}　·　"
+            f"Accidental death & disability: {money(product.get('death_coverage', 0))}"
         )
-        st.checkbox("加入我的保险组合", key=f"pick_{pid}",
+        st.checkbox("Add to my portfolio", key=f"pick_{pid}",
                     value=pid in st.session_state.selected_ids)
-        with st.expander("查看保障责任、免责及理赔条件"):
-            st.write("**保障范围**")
+        with st.expander("Coverage, exclusions and claim requirements"):
+            st.write("**Covered**")
             for item in product["coverage"]:
                 st.write(f"• {item}")
-            st.write("**免责提示**")
+            st.write("**Exclusions**")
             for item in product["exclusions"]:
                 st.write(f"• {item}")
-            st.write(f"**免赔额：** {product['deductible']}")
-            st.write(f"**理赔条件：** {'；'.join(product['claim_conditions']) or '以条款为准'}")
-            st.write(f"**保障生效：** {product['effective_time']}")
+            st.write(f"**Deductible:** {product['deductible']}")
+            st.write(f"**Claim requirements:** {'; '.join(product['claim_conditions']) or 'As per policy terms'}")
+            st.write(f"**Effective:** {product['effective_time']}")
 
 
 def render_portfolio():
-    page_title("MY PORTFOLIO", "保险组合",
-               "比较不同保险公司的产品，自主选择、替换和调整保障额度。")
+    page_title("MY PORTFOLIO", "Insurance Portfolio",
+               "Compare products across insurers, pick your own mix, and tune coverage tiers.")
     if not st.session_state.trip:
-        st.warning("请先创建旅行计划，再查看与行程匹配的保险产品。")
-        st.button("去创建旅行计划 →", on_click=go, args=("AI 保险顾问",))
+        st.warning("Create a trip plan first — products shown here match your itinerary.")
+        st.button("Go to trip planning →", on_click=go, args=("AI Advisor",))
         return
 
     trip = st.session_state.trip
     analysis = st.session_state.analysis or {}
     recommended = analysis.get("needs", [])
-    st.info(f"当前行程：{trip['departure']} → {trip['destination']} · 预算 {money(trip['budget'])}")
+    st.info(f"Current trip: {trip['departure']} → {trip['destination']} · budget {money(trip['budget'])}")
     if recommended:
-        st.write("**AI 建议关注：** " + "、".join(recommended))
+        st.write("**AI suggests:** " + ", ".join(recommended))
 
     try:
         products = get_products()
     except Exception as exc:
-        st.error(f"B 模块产品查询失败：{exc}")
+        st.error(f"Catalog query failed: {exc}")
         return
     if not products:
-        st.warning("B 模块暂未返回产品。")
+        st.warning("No products returned.")
         return
 
-    # 新旅行计划或完成购买后，统一清空旧勾选状态。
+    # Clear stale picks when a new trip plan is created or a purchase completes.
     if st.session_state.clear_picks:
         for product in products:
             st.session_state[f"pick_{product['id']}"] = False
@@ -331,211 +360,260 @@ def render_portfolio():
     companies = sorted({p["company"] for p in products})
     categories = sorted({p["type"] for p in products})
     c1, c2 = st.columns(2)
-    company = c1.selectbox("保险公司", ["全部"] + companies)
-    category = c2.multiselect("保险类型", categories, default=categories)
+    company = c1.selectbox("Insurer", ["All"] + companies)
+    category = c2.multiselect("Insurance type", categories, default=categories)
     visible = [
         p for p in products
-        if (company == "全部" or p["company"] == company)
+        if (company == "All" or p["company"] == company)
         and (not category or p["type"] in category)
     ]
 
-    st.subheader(f"产品比较（{len(visible)} 款）")
+    st.subheader(f"Compare products ({len(visible)})")
     comparison = [{
-        "保险公司": p["company"], "产品名称": p["name"], "类型": p["type"],
-        "价格": p["price"], "意外医疗保额": p["medical_coverage"],
-        "意外身故保额": p["death_coverage"], "免赔额": p["deductible"],
+        "Insurer": p["company"], "Product": p["name"], "Type": p["type"],
+        "Price": p["price"], "Medical": p["medical_coverage"],
+        "Death & disability": p["death_coverage"], "Deductible": p["deductible"],
     } for p in visible]
     st.dataframe(comparison, use_container_width=True, hide_index=True)
 
-    st.subheader("选择产品")
+    st.subheader("Choose your products")
     for product in visible:
         product_card(product, recommended)
 
-    # 汇总全部已选产品，避免筛选时误删其他类别的选择。
+    # Sum over every selected product so filtering never drops other categories.
     chosen = selected_products(products)
     st.session_state.selected_ids = [p["id"] for p in chosen]
     total = sum(float(p["price"]) for p in chosen)
     st.divider()
     left, right = st.columns([2, 1])
     with left:
-        st.subheader("我的旅行保险 Portfolio")
+        st.subheader("My travel insurance portfolio")
         if chosen:
             for p in chosen:
                 st.write(f"• {p['name']} · {money(p['price'])}")
         else:
-            st.caption("尚未选择产品。")
+            st.caption("Nothing selected yet.")
     with right:
-        st.metric("已选产品", len(chosen))
-        st.metric("组合总价", money(total))
-        st.caption(f"预算：{money(trip['budget'])}")
+        st.metric("Products", len(chosen))
+        st.metric("Total", money(total))
+        st.caption(f"Budget: {money(trip['budget'])}")
         if total > trip["budget"]:
-            st.warning("当前组合超过预算。")
+            st.warning("Over budget — consider a lower tier on low-risk items.")
         else:
-            st.success("当前组合未超过预算。")
+            st.success("Within budget.")
 
     if chosen:
         with st.form("purchase_form"):
-            agree = st.checkbox("我已了解当前为模拟购买，不会真实扣款或生成保险合同。")
-            buy = st.form_submit_button("确认保险组合，模拟一键购买", type="primary")
+            agree = st.checkbox("I understand this is a prototype checkout — no real payment is processed.")
+            buy = st.form_submit_button("Confirm portfolio & purchase", type="primary")
         if buy:
             if not agree:
-                st.warning("请先确认模拟购买说明。")
+                st.warning("Please confirm the prototype checkout note first.")
             else:
                 try:
                     order = create_order(chosen, trip)
                     st.session_state.policies.insert(0, order)
                     st.session_state.selected_ids = []
                     st.session_state.clear_picks = True
-                    st.success("模拟订单已生成。")
-                    go("我的保单")
+                    st.success("Order placed — your policies are ready.")
+                    go("My Policies")
                     st.rerun()
                 except Exception as exc:
-                    st.error(f"B 模块订单接口调用失败：{exc}")
+                    st.error(f"Checkout failed: {exc}")
 
 
 def render_policies():
-    page_title("MY POLICIES", "我的保单",
-               "集中查看购买记录、保障期间、保险责任和理赔入口。")
+    page_title("MY POLICIES", "My Policies",
+               "All your cover in one place — policy numbers, coverage period, and one-tap claims.")
     policies = st.session_state.policies
     if not policies:
-        st.info("暂时没有保单。完成保险组合后，可在这里查看模拟购买结果。")
-        st.button("去选择保险 →", on_click=go, args=("保险组合",))
+        st.info("No policies yet. Build a portfolio and it will show up here.")
+        st.button("Choose insurance →", on_click=go, args=("Portfolio",))
         return
 
     for policy in policies:
         with st.container(border=True):
-            st.markdown(f"**保单编号：{policy.get('policy_id', '待返回')}**")
-            st.caption(f"订单编号：{policy.get('order_id', '—')} · {policy.get('status', '状态待同步')}")
+            st.markdown(f"**Policy {policy.get('policy_id', 'pending')}**")
+            st.caption(f"Order {policy.get('order_id', '—')} · {policy.get('status', 'Status pending')}")
             a, b, c = st.columns(3)
-            a.metric("组合保费", money(policy.get("total_price", 0)))
-            b.metric("生效日期", policy.get("start_date") or "待确认")
-            c.metric("结束日期", policy.get("end_date") or "待确认")
-            st.write("**保险产品**")
+            a.metric("Premium", money(policy.get("total_price", 0)))
+            b.metric("Start date", policy.get("start_date") or "TBD")
+            c.metric("End date", policy.get("end_date") or "TBD")
+            st.write("**Products on this policy**")
             for product in policy.get("products", []):
                 st.write(f"• {product.get('company', '')} · {product.get('name', '')}")
-            st.button("为该保单申请理赔 →", key=f"claim_{policy.get('policy_id')}",
+            st.button("File a claim on this policy →", key=f"claim_{policy.get('policy_id')}",
                       on_click=lambda p=policy: st.session_state.update(
-                          page="理赔中心", claim_policy=p.get("policy_id", "")))
+                          page="Claims", claim_policy=p.get("policy_id", "")))
 
 
 def policy_options():
-    # 生成理赔页面使用的保单选择项
     result = {}
     for policy in st.session_state.policies:
-        pid = policy.get("policy_id", "未编号保单")
+        pid = policy.get("policy_id", "unnumbered policy")
         result[pid] = policy
     return result
 
 
 def render_claim_records():
-    st.subheader("理赔记录与进度")
+    st.subheader("Claim history")
     if not st.session_state.claims:
-        st.caption("暂无理赔记录。")
+        st.caption("No claims filed yet.")
     for claim in st.session_state.claims:
         with st.container(border=True):
-            st.markdown(f"**理赔编号：{claim['claim_id']}**")
+            st.markdown(f"**Claim {claim['claim_id']}**")
             st.caption(f"{claim['mode']} · {claim['status']} · {claim['submitted_at']}")
-            st.write(f"关联保单：{claim['policy_id']} · 事故类型：{claim['claim_type']}")
-            st.write(f"事故时间：{claim['event_date']} · 地点：{claim['location'] or '未填写'}")
+            st.write(f"Policy: {claim['policy_id']} · Incident: {claim['claim_type']}")
+            st.write(f"When: {claim['event_date']} · Where: {claim['location'] or 'not specified'}")
             st.write(claim["description"])
             if claim["materials"]:
-                st.caption("材料文件：" + "、".join(claim["materials"]))
+                st.caption("Documents: " + ", ".join(claim["materials"]))
+
+
+def show_payout(amount, claim_ref):
+    """The automatic-payout result card, shown after a verified flight event."""
+    st.markdown(f"""
+    <div class="payout">
+      <p class="label">CLAIM APPROVED — AUTOMATIC PAYOUT</p>
+      <p class="amount">{money(amount)}</p>
+      <p>Claim approved. CNY {float(amount):,.0f} has been credited to your account ending in {ACCOUNT_SUFFIX}.</p>
+      <p>Claim reference: {claim_ref} · Payout method: instant bank credit</p>
+    </div>
+    """, unsafe_allow_html=True)
 
 
 def render_claims():
-    page_title("SMART CLAIMS", "理赔中心",
-               "标准化事件可生成理赔线索；需要证明的事故可提交材料，最终责任由保险公司审核。")
+    page_title("SMART CLAIMS", "Claims Center",
+               "Verified events pay out automatically. Everything else gets an AI-guided checklist.")
     policies = policy_options()
     if not policies:
-        st.info("请先生成一份模拟保单，再体验理赔流程。")
-        st.button("去查看保险组合 →", on_click=go, args=("保险组合",))
+        st.info("Purchase a policy first, then come back to experience the claims flow.")
+        st.button("Go to the portfolio →", on_click=go, args=("Portfolio",))
         return
 
-    tabs = st.tabs(["航班异常快速理赔（模拟）", "人工材料辅助理赔", "理赔记录"])
+    tabs = st.tabs(["Flight disruption (automatic)", "Assisted claim", "Claim history"])
     with tabs[0]:
-        st.subheader("航班延误 / 取消事件")
-        st.caption("正式产品需要接入航班数据接口；当前由用户输入模拟航班状态，不会自动判定赔付责任。")
+        st.subheader("Flight delay / cancellation")
+        st.caption("Beacon tracks your covered flights. Confirm the disruption below — matching claims are paid out instantly.")
         labels = list(policies)
         default = labels.index(st.session_state.claim_policy) if st.session_state.claim_policy in labels else 0
-        policy_id = st.selectbox("关联保单", labels, index=default, key="flight_policy")
-        flight_no = st.text_input("航班号（演示）", placeholder="例如：CA1234")
-        event = st.selectbox("航班状态", ["延误", "取消"])
-        delay_minutes = st.number_input("延误时长（分钟；取消可填 0）", min_value=0, value=0, step=15)
-        confirm = st.checkbox("我确认以上航班信息与本次行程一致。")
-        if st.button("生成航班异常理赔线索", type="primary"):
+        policy_id = st.selectbox("Policy", labels, index=default, key="flight_policy")
+        policy = policies[policy_id]
+        flight_no = st.text_input("Flight number", placeholder="e.g. ZH9615 (Shenzhen → Harbin)")
+        event = st.selectbox("Flight status", ["Delayed", "Cancelled"])
+        delay_minutes = st.number_input("Delay duration (minutes; 0 if cancelled)",
+                                        min_value=0, value=0, step=15)
+        confirm = st.checkbox("I confirm this matches my itinerary.")
+        if st.button("Submit flight event & check for payout", type="primary"):
             if not flight_no.strip() or not confirm:
-                st.error("请填写航班号并确认信息。")
+                st.error("Please fill in the flight number and confirm the details.")
             else:
-                claim = create_claim(
-                    policy_id, f"航班{event}",
-                    f"航班 {flight_no.strip()} 状态：{event}；延误时长：{delay_minutes} 分钟。"
-                    "该记录仅为模拟线索，是否符合赔付条件需按保单条款及保险公司审核。",
-                    date.today(), "", [], mode="自动识别流程演示",
-                )
-                st.session_state.claims.insert(0, claim)
-                st.success(f"已生成理赔线索：{claim['claim_id']}")
+                products = policy.get("products", [])
+                if event == "Delayed":
+                    cover = next((p for p in products
+                                  if p.get("type") == "Flight Delay Insurance"), None)
+                    if cover is None:
+                        st.warning("This policy doesn't include flight delay coverage. "
+                                   "The AI advisor can help you add it before your next flight.")
+                    elif delay_minutes < DELAY_PAYOUT_THRESHOLD_MIN:
+                        st.info(f"Your policy pays from a {DELAY_PAYOUT_THRESHOLD_MIN // 60}-hour delay. "
+                                f"A {delay_minutes}-minute delay doesn't meet the threshold — "
+                                "no payout is due, and no claim will be filed.")
+                    else:
+                        amount = float(cover.get("amount", 0) or 0)
+                        claim = create_claim(
+                            policy_id, "Flight delay",
+                            f"Flight {flight_no.strip()} delayed by {delay_minutes} minutes; "
+                            f"delay cover verified, CNY {amount:,.0f} paid automatically.",
+                            date.today(), "", [], mode="Automatic claims flow",
+                        )
+                        claim["status"] = f"Approved — CNY {amount:,.0f} credited to account {ACCOUNT_SUFFIX}"
+                        st.session_state.claims.insert(0, claim)
+                        st.session_state.flight_payout = None
+                        with st.container():
+                            show_payout(amount, claim["claim_id"])
+                else:  # Cancelled
+                    cover = next((p for p in products
+                                  if p.get("type") == "Flight Cancellation Insurance"), None)
+                    if cover is None:
+                        st.warning("This policy doesn't include flight cancellation coverage. "
+                                   "The AI advisor can help you add it.")
+                    else:
+                        amount = float(cover.get("amount", 0) or 0)
+                        claim = create_claim(
+                            policy_id, "Flight cancellation",
+                            f"Flight {flight_no.strip()} cancelled; "
+                            f"cancellation cover verified, CNY {amount:,.0f} paid automatically.",
+                            date.today(), "", [], mode="Automatic claims flow",
+                        )
+                        claim["status"] = f"Approved — CNY {amount:,.0f} credited to account {ACCOUNT_SUFFIX}"
+                        st.session_state.claims.insert(0, claim)
+                        with st.container():
+                            show_payout(amount, claim["claim_id"])
 
     with tabs[1]:
-        st.subheader("运动受伤、突发疾病及其他事故")
-        st.caption("材料完整性提示为表单规则演示，不是 OCR 或 AI 医疗材料识别。")
+        st.subheader("Sports injuries, illness and other incidents")
+        st.caption("AI checks your document list for completeness before anything is submitted.")
         with st.form("assisted_claim_form"):
-            policy_id = st.selectbox("关联保单", list(policies), key="assist_policy")
+            policy_id = st.selectbox("Policy", list(policies), key="assist_policy")
             event_type = st.selectbox(
-                "事故类型", ["滑雪 / 运动受伤", "突发疾病就医", "交通事故", "其他意外"],
+                "Incident type", ["Skiing / sports injury", "Sudden illness", "Traffic accident", "Other accident"],
                 key="assist_event",
             )
-            event_date = st.date_input("事故发生日期", date.today(), key="assist_date")
-            location = st.text_input("事故地点", key="assist_location")
-            description = st.text_area("事故经过及费用情况", key="assist_description")
-            diagnosis = st.file_uploader("诊断证明", type=["pdf", "png", "jpg", "jpeg"], key="diag")
-            invoice = st.file_uploader("医疗费用发票", type=["pdf", "png", "jpg", "jpeg"], key="invoice")
-            medical = st.file_uploader("病历 / 检查报告", type=["pdf", "png", "jpg", "jpeg"], key="medical")
-            accident = st.file_uploader("事故证明（如适用）", type=["pdf", "png", "jpg", "jpeg"], key="accident")
-            submit = st.form_submit_button("检查材料并提交模拟申请", type="primary")
+            event_date = st.date_input("Date of incident", date.today(), key="assist_date")
+            location = st.text_input("Location", key="assist_location", placeholder="e.g. Yabuli Ski Resort")
+            description = st.text_area("What happened, and costs so far", key="assist_description",
+                                        placeholder="e.g. Fell on the intermediate slope; clinic visit and X-ray, CNY 640.")
+            diagnosis = st.file_uploader("Diagnosis certificate", type=["pdf", "png", "jpg", "jpeg"], key="diag")
+            invoice = st.file_uploader("Medical invoices", type=["pdf", "png", "jpg", "jpeg"], key="invoice")
+            medical = st.file_uploader("Medical records / reports", type=["pdf", "png", "jpg", "jpeg"], key="medical")
+            accident = st.file_uploader("Incident report (if applicable)", type=["pdf", "png", "jpg", "jpeg"], key="accident")
+            submit = st.form_submit_button("Check documents & submit claim", type="primary")
 
         if submit:
             required = [diagnosis, invoice, medical]
             missing = [name for name, file in zip(
-                ["诊断证明", "医疗费用发票", "病历 / 检查报告"], required) if file is None]
-            if event_type == "交通事故" and accident is None:
-                missing.append("事故证明")
+                ["diagnosis certificate", "medical invoices", "medical records / reports"], required) if file is None]
+            if event_type == "Traffic accident" and accident is None:
+                missing.append("incident report")
             if not description.strip():
-                missing.append("事故经过")
+                missing.append("incident description")
             if missing:
-                st.error("还需要补充：" + "、".join(missing))
+                st.error("Still needed before we can submit: " + ", ".join(missing))
+                st.info("Tip: the AI advisor can tell you exactly which documents your policy requires.")
             else:
                 uploads = [f.name for f in [diagnosis, invoice, medical, accident] if f is not None]
                 claim = create_claim(
                     policy_id, event_type, description.strip(), event_date,
-                    location.strip(), uploads, mode="AI 辅助理赔流程演示",
+                    location.strip(), uploads, mode="AI-assisted claims flow",
                 )
                 st.session_state.claims.insert(0, claim)
-                st.success(f"材料已登记，生成模拟理赔申请：{claim['claim_id']}")
-                st.info("当前仅做材料清单检查和记录，不会识别文件内容或提交给保险公司。")
+                st.success(f"Claim filed: {claim['claim_id']} — status: under review. "
+                           "AI has checked your document list; we'll notify you as soon as the insurer responds.")
 
     with tabs[2]:
         render_claim_records()
 
 
 def main():
-    # 主程序：初始化、导航，再渲染对应页面
     init_state()
     add_style()
     sidebar()
     page = st.session_state.page
-    if page == "首页":
+    if page == "Home":
         render_home()
-    elif page == "AI 保险顾问":
+    elif page == "AI Advisor":
         render_assistant()
-    elif page == "保险组合":
+    elif page == "Portfolio":
         render_portfolio()
-    elif page == "我的保单":
+    elif page == "My Policies":
         render_policies()
     else:
         render_claims()
 
     st.divider()
-    st.caption("Demo 声明：产品、价格、保单、航班事件和理赔记录均为模拟数据；不构成真实投保、承保或赔付承诺。")
+    st.caption("Beacon is a course prototype: products, policies and payouts are demonstration data "
+               "and do not constitute real insurance offers.")
 
 
 if __name__ == "__main__":

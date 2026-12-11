@@ -1,6 +1,6 @@
 # team_b_service.py
-# B 模块：保险产品数据 + 订单接口
-# 与 A 模块的保险类型词汇表完全对齐
+# B Module: Insurance product catalog + order interface
+# Insurance type vocabulary is the alignment axis with A's engine — must match exactly.
 
 from __future__ import annotations
 from typing import List, Dict, Any, Optional
@@ -8,302 +8,305 @@ import uuid
 from datetime import datetime
 
 
-# A 规定的 9 个保险类型（必须完全一致）
+# The 9 insurance types defined by A's engine (must match exactly)
 ALL_TYPES = [
-    "航班延误险",
-    "航班取消险",
-    "航空意外险",
-    "行李延误险",
-    "综合意外险",
-    "旅行医疗险",
-    "滑雪专项险",
-    "水上运动险",
-    "户外运动险",
+    "Flight Delay Insurance",
+    "Flight Cancellation Insurance",
+    "Aviation Accident Insurance",
+    "Baggage Delay Insurance",
+    "General Accident Insurance",
+    "Travel Medical Insurance",
+    "Ski Insurance",
+    "Water Sports Insurance",
+    "Outdoor Sports Insurance",
 ]
 
 
 PRODUCTS: List[Dict[str, Any]] = [
-    # ---------- 1. 航班延误险 ----------
+    # ---------- 1. Flight Delay Insurance ----------
     {
         "id": "FLY-DELAY-01",
-        "company": "中国人保",
-        "name": "航班延误无忧基础版",
-        "type": "航班延误险",
+        "company": "PICC",
+        "name": "Flight Delay Basic",
+        "type": "Flight Delay Insurance",
         "price": 12.0,
         "medical_coverage": 0,
         "death_coverage": 0,
-        "deductible": "延误 2 小时起赔",
-        "coverage": ["航班延误津贴"],
-        "exclusions": ["旅客自身原因导致的延误"],
-        "claim_conditions": ["登机牌或电子行程单", "航空公司延误证明"],
-        "effective_time": "起飞前 24 小时生效",
-        "scenarios": ["飞机"],
+        "deductible": "Pays from 2-hour delay",
+        "coverage": ["Flight delay allowance"],
+        "exclusions": ["Delays caused by the passenger's own reasons"],
+        "claim_conditions": ["Boarding pass or e-itinerary", "Airline delay certificate"],
+        "effective_time": "Effective 24 hours before departure",
+        "scenarios": ["Flight"],
+        "amount": 300,
         "coverage_options": [
-            {"label": "津贴 300 元", "price": 12},
-            {"label": "津贴 500 元", "price": 20},
+            {"label": "CNY 300 allowance", "price": 12, "amount": 300},
+            {"label": "CNY 500 allowance", "price": 20, "amount": 500},
         ],
     },
     {
         "id": "FLY-DELAY-02",
-        "company": "平安保险",
-        "name": "航班延误中端版",
-        "type": "航班延误险",
+        "company": "Ping An",
+        "name": "Flight Delay Plus",
+        "type": "Flight Delay Insurance",
         "price": 25.0,
         "medical_coverage": 0,
         "death_coverage": 0,
-        "deductible": "延误 2 小时起赔",
-        "coverage": ["航班延误津贴", "取消航班补偿"],
-        "exclusions": ["已提前知晓的航班调整"],
-        "claim_conditions": ["登机牌", "航空公司证明"],
-        "effective_time": "起飞前 24 小时生效",
-        "scenarios": ["飞机"],
+        "deductible": "Pays from 2-hour delay",
+        "coverage": ["Flight delay allowance", "Cancelled flight compensation"],
+        "exclusions": ["Flight changes known to the passenger in advance"],
+        "claim_conditions": ["Boarding pass", "Airline certificate"],
+        "effective_time": "Effective 24 hours before departure",
+        "scenarios": ["Flight"],
+        "amount": 500,
         "coverage_options": [
-            {"label": "津贴 500 元", "price": 25},
-            {"label": "津贴 1000 元", "price": 42},
+            {"label": "CNY 500 allowance", "price": 25, "amount": 500},
+            {"label": "CNY 1,000 allowance", "price": 42, "amount": 1000},
         ],
     },
 
-    # ---------- 2. 航班取消险 ----------
+    # ---------- 2. Flight Cancellation Insurance ----------
     {
         "id": "FLY-CANCEL-01",
-        "company": "华泰保险",
-        "name": "航班取消保障",
-        "type": "航班取消险",
+        "company": "Huatai Insurance",
+        "name": "Flight Cancellation Cover",
+        "type": "Flight Cancellation Insurance",
         "price": 18.0,
         "medical_coverage": 0,
         "death_coverage": 0,
-        "deductible": "无",
-        "coverage": ["航班取消导致的改签/住宿损失"],
-        "exclusions": ["旅客自身原因取消"],
-        "claim_conditions": ["航空公司取消证明", "已支付费用凭证"],
-        "effective_time": "投保成功后立即生效",
-        "scenarios": ["飞机"],
+        "deductible": "None",
+        "coverage": ["Rebooking and accommodation losses from flight cancellation"],
+        "exclusions": ["Cancellation initiated by the passenger"],
+        "claim_conditions": ["Airline cancellation certificate", "Proof of expenses paid"],
+        "effective_time": "Effective immediately after purchase",
+        "scenarios": ["Flight"],
+        "amount": 1000,
         "coverage_options": [
-            {"label": "最高补偿 1000 元", "price": 18},
-            {"label": "最高补偿 3000 元", "price": 35},
+            {"label": "Up to CNY 1,000", "price": 18, "amount": 1000},
+            {"label": "Up to CNY 3,000", "price": 35, "amount": 3000},
         ],
     },
 
-    # ---------- 3. 航空意外险 ----------
+    # ---------- 3. Aviation Accident Insurance ----------
     {
         "id": "FLY-ACC-01",
-        "company": "中国人保",
-        "name": "航空意外基础版",
-        "type": "航空意外险",
+        "company": "PICC",
+        "name": "Aviation Accident Basic",
+        "type": "Aviation Accident Insurance",
         "price": 15.0,
         "medical_coverage": 0,
         "death_coverage": 500000,
-        "deductible": "无",
-        "coverage": ["航空意外身故", "航空意外伤残"],
-        "exclusions": ["战争、恐怖活动除外"],
-        "claim_conditions": ["死亡证明或伤残鉴定"],
-        "effective_time": "登机后生效",
-        "scenarios": ["飞机"],
+        "deductible": "None",
+        "coverage": ["Aviation accident death", "Aviation accident disability"],
+        "exclusions": ["War and terrorist acts"],
+        "claim_conditions": ["Death certificate or disability assessment"],
+        "effective_time": "Effective upon boarding",
+        "scenarios": ["Flight"],
     },
     {
         "id": "FLY-ACC-02",
-        "company": "平安保险",
-        "name": "航空意外中端版",
-        "type": "航空意外险",
+        "company": "Ping An",
+        "name": "Aviation Accident Plus",
+        "type": "Aviation Accident Insurance",
         "price": 28.0,
         "medical_coverage": 0,
         "death_coverage": 1000000,
-        "deductible": "无",
-        "coverage": ["航空意外身故", "航空意外伤残"],
-        "exclusions": ["战争、恐怖活动除外"],
-        "claim_conditions": ["死亡证明或伤残鉴定"],
-        "effective_time": "登机后生效",
-        "scenarios": ["飞机"],
+        "deductible": "None",
+        "coverage": ["Aviation accident death", "Aviation accident disability"],
+        "exclusions": ["War and terrorist acts"],
+        "claim_conditions": ["Death certificate or disability assessment"],
+        "effective_time": "Effective upon boarding",
+        "scenarios": ["Flight"],
     },
 
-    # ---------- 4. 行李延误险 ----------
+    # ---------- 4. Baggage Delay Insurance ----------
     {
         "id": "BAG-01",
-        "company": "大地保险",
-        "name": "行李延误丢失基础版",
-        "type": "行李延误险",
+        "company": "China Continent",
+        "name": "Baggage Delay Basic",
+        "type": "Baggage Delay Insurance",
         "price": 15.0,
         "medical_coverage": 0,
         "death_coverage": 0,
-        "deductible": "200 元",
-        "coverage": ["托运行李延误", "托运行李丢失"],
-        "exclusions": ["现金、证件、贵重物品除外"],
-        "claim_conditions": ["航空公司行李事故证明"],
-        "effective_time": "出行当天生效",
-        "scenarios": ["飞机"],
+        "deductible": "CNY 200",
+        "coverage": ["Checked baggage delay", "Checked baggage loss"],
+        "exclusions": ["Cash, documents and valuables excluded"],
+        "claim_conditions": ["Airline baggage incident report"],
+        "effective_time": "Effective on travel day",
+        "scenarios": ["Flight"],
         "coverage_options": [
-            {"label": "保额 3000 元", "price": 15},
-            {"label": "保额 5000 元", "price": 25},
+            {"label": "CNY 3,000 coverage", "price": 15},
+            {"label": "CNY 5,000 coverage", "price": 25},
         ],
     },
     {
         "id": "BAG-02",
-        "company": "华泰保险",
-        "name": "行李延误中端版",
-        "type": "行李延误险",
+        "company": "Huatai Insurance",
+        "name": "Baggage Delay Plus",
+        "type": "Baggage Delay Insurance",
         "price": 28.0,
         "medical_coverage": 0,
         "death_coverage": 0,
-        "deductible": "100 元",
-        "coverage": ["托运行李延误", "托运行李丢失", "随身物品被盗"],
-        "exclusions": ["贵重物品需单独申报"],
-        "claim_conditions": ["行李事故证明", "报警回执"],
-        "effective_time": "出行当天生效",
-        "scenarios": ["飞机"],
+        "deductible": "CNY 100",
+        "coverage": ["Checked baggage delay", "Checked baggage loss", "Theft of carry-on items"],
+        "exclusions": ["Valuables must be declared separately"],
+        "claim_conditions": ["Baggage incident report", "Police receipt"],
+        "effective_time": "Effective on travel day",
+        "scenarios": ["Flight"],
     },
 
-    # ---------- 5. 综合意外险 ----------
+    # ---------- 5. General Accident Insurance ----------
     {
         "id": "GEN-ACC-01",
-        "company": "阳光保险",
-        "name": "综合意外基础版",
-        "type": "综合意外险",
+        "company": "Sunshine Insurance",
+        "name": "General Accident Basic",
+        "type": "General Accident Insurance",
         "price": 18.0,
         "medical_coverage": 20000,
         "death_coverage": 200000,
-        "deductible": "100 元",
-        "coverage": ["意外身故", "意外伤残", "意外医疗"],
-        "exclusions": ["高风险运动除外", "既往症除外"],
-        "claim_conditions": ["医院诊断证明", "伤残鉴定（如需要）"],
-        "effective_time": "次日零时生效",
-        "scenarios": ["普通旅行", "飞机", "高铁", "自驾"],
+        "deductible": "CNY 100",
+        "coverage": ["Accidental death", "Accidental disability", "Accidental medical care"],
+        "exclusions": ["High-risk sports excluded", "Pre-existing conditions excluded"],
+        "claim_conditions": ["Hospital diagnosis certificate", "Disability assessment if applicable"],
+        "effective_time": "Effective from midnight next day",
+        "scenarios": ["General travel", "Flight", "High-Speed Rail", "Self-Drive"],
     },
     {
         "id": "GEN-ACC-02",
-        "company": "平安保险",
-        "name": "综合意外中端版",
-        "type": "综合意外险",
+        "company": "Ping An",
+        "name": "General Accident Plus",
+        "type": "General Accident Insurance",
         "price": 32.0,
         "medical_coverage": 50000,
         "death_coverage": 500000,
-        "deductible": "0 元",
-        "coverage": ["意外身故", "意外伤残", "意外医疗", "烧伤"],
-        "exclusions": ["高风险运动除外"],
-        "claim_conditions": ["医院诊断证明", "伤残鉴定"],
-        "effective_time": "次日零时生效",
-        "scenarios": ["普通旅行", "飞机", "自驾"],
+        "deductible": "None",
+        "coverage": ["Accidental death", "Accidental disability", "Accidental medical care", "Burns"],
+        "exclusions": ["High-risk sports excluded"],
+        "claim_conditions": ["Hospital diagnosis certificate", "Disability assessment"],
+        "effective_time": "Effective from midnight next day",
+        "scenarios": ["General travel", "Flight", "Self-Drive"],
     },
 
-    # ---------- 6. 旅行医疗险 ----------
+    # ---------- 6. Travel Medical Insurance ----------
     {
         "id": "MED-01",
-        "company": "泰康在线",
-        "name": "旅行医疗基础版",
-        "type": "旅行医疗险",
+        "company": "Taikang Online",
+        "name": "Travel Medical Basic",
+        "type": "Travel Medical Insurance",
         "price": 20.0,
         "medical_coverage": 50000,
         "death_coverage": 100000,
-        "deductible": "100 元",
-        "coverage": ["意外医疗", "急性病医疗", "门诊住院"],
-        "exclusions": ["既往症除外", "高风险运动除外"],
-        "claim_conditions": ["医院诊断证明", "费用清单"],
-        "effective_time": "次日零时生效",
-        "scenarios": ["普通旅行", "城市观光"],
+        "deductible": "CNY 100",
+        "coverage": ["Accidental medical care", "Acute illness care", "Outpatient and inpatient"],
+        "exclusions": ["Pre-existing conditions excluded", "High-risk sports excluded"],
+        "claim_conditions": ["Hospital diagnosis certificate", "Itemized bill"],
+        "effective_time": "Effective from midnight next day",
+        "scenarios": ["General travel", "City Sightseeing"],
         "coverage_options": [
-            {"label": "医疗 5 万", "medical_coverage": 50000, "price": 20},
-            {"label": "医疗 10 万", "medical_coverage": 100000, "price": 32},
+            {"label": "CNY 50,000 medical", "medical_coverage": 50000, "price": 20},
+            {"label": "CNY 100,000 medical", "medical_coverage": 100000, "price": 32},
         ],
     },
     {
         "id": "MED-02",
-        "company": "众安保险",
-        "name": "旅行医疗中端版",
-        "type": "旅行医疗险",
+        "company": "ZhongAn",
+        "name": "Travel Medical Plus",
+        "type": "Travel Medical Insurance",
         "price": 35.0,
         "medical_coverage": 200000,
         "death_coverage": 300000,
-        "deductible": "0 元",
-        "coverage": ["意外医疗", "急性病医疗", "住院津贴"],
-        "exclusions": ["既往症除外", "妊娠相关除外"],
-        "claim_conditions": ["医院诊断证明", "费用发票"],
-        "effective_time": "次日零时生效",
-        "scenarios": ["普通旅行", "徒步"],
+        "deductible": "None",
+        "coverage": ["Accidental medical care", "Acute illness care", "Hospitalization allowance"],
+        "exclusions": ["Pre-existing conditions excluded", "Pregnancy-related excluded"],
+        "claim_conditions": ["Hospital diagnosis certificate", "Medical invoice"],
+        "effective_time": "Effective from midnight next day",
+        "scenarios": ["General travel", "Hiking"],
         "coverage_options": [
-            {"label": "医疗 20 万", "medical_coverage": 200000, "price": 35},
-            {"label": "医疗 50 万", "medical_coverage": 500000, "price": 58},
+            {"label": "CNY 200,000 medical", "medical_coverage": 200000, "price": 35},
+            {"label": "CNY 500,000 medical", "medical_coverage": 500000, "price": 58},
         ],
     },
 
-    # ---------- 7. 滑雪专项险 ----------
+    # ---------- 7. Ski Insurance ----------
     {
         "id": "SKI-01",
-        "company": "阳光保险",
-        "name": "滑雪运动意外险基础版",
-        "type": "滑雪专项险",
+        "company": "Sunshine Insurance",
+        "name": "Ski Accident Basic",
+        "type": "Ski Insurance",
         "price": 22.0,
         "medical_coverage": 50000,
         "death_coverage": 200000,
-        "deductible": "100 元",
-        "coverage": ["滑雪意外医疗", "骨折津贴"],
-        "exclusions": ["专业竞赛除外", "酒后滑雪除外"],
-        "claim_conditions": ["医院诊断证明", "事故证明"],
-        "effective_time": "次日零时生效",
-        "scenarios": ["滑雪", "滑冰", "雪地摩托"],
+        "deductible": "CNY 100",
+        "coverage": ["Ski accident medical care", "Fracture allowance"],
+        "exclusions": ["Professional competitions excluded", "Skiing under influence excluded"],
+        "claim_conditions": ["Hospital diagnosis certificate", "Incident report"],
+        "effective_time": "Effective from midnight next day",
+        "scenarios": ["Skiing", "Ice Skating", "Snowmobiling"],
         "coverage_options": [
-            {"label": "医疗 5 万", "medical_coverage": 50000, "price": 22},
-            {"label": "医疗 10 万", "medical_coverage": 100000, "price": 38},
+            {"label": "CNY 50,000 medical", "medical_coverage": 50000, "price": 22},
+            {"label": "CNY 100,000 medical", "medical_coverage": 100000, "price": 38},
         ],
     },
     {
         "id": "SKI-02",
-        "company": "平安保险",
-        "name": "高端滑雪保障计划",
-        "type": "滑雪专项险",
+        "company": "Ping An",
+        "name": "Premium Ski Protection",
+        "type": "Ski Insurance",
         "price": 48.0,
         "medical_coverage": 100000,
         "death_coverage": 500000,
-        "deductible": "0 元",
-        "coverage": ["滑雪意外医疗", "意外身故/伤残", "紧急医疗转运", "雪具损坏"],
-        "exclusions": ["专业竞赛除外"],
-        "claim_conditions": ["医院诊断证明", "雪具购买凭证"],
-        "effective_time": "投保成功后立即生效",
-        "scenarios": ["滑雪", "雪场活动"],
+        "deductible": "None",
+        "coverage": ["Ski accident medical care", "Accidental death/disability", "Emergency medical transfer", "Ski equipment damage"],
+        "exclusions": ["Professional competitions excluded"],
+        "claim_conditions": ["Hospital diagnosis certificate", "Ski equipment purchase receipt"],
+        "effective_time": "Effective immediately after purchase",
+        "scenarios": ["Skiing", "Ski resort activities"],
         "coverage_options": [
-            {"label": "医疗 10 万", "medical_coverage": 100000, "price": 48},
-            {"label": "医疗 30 万", "medical_coverage": 300000, "price": 88},
+            {"label": "CNY 100,000 medical", "medical_coverage": 100000, "price": 48},
+            {"label": "CNY 300,000 medical", "medical_coverage": 300000, "price": 88},
         ],
     },
 
-    # ---------- 8. 水上运动险 ----------
+    # ---------- 8. Water Sports Insurance ----------
     {
         "id": "WATER-01",
-        "company": "众安保险",
-        "name": "水上运动意外险",
-        "type": "水上运动险",
+        "company": "ZhongAn",
+        "name": "Water Sports Accident Cover",
+        "type": "Water Sports Insurance",
         "price": 28.0,
         "medical_coverage": 80000,
         "death_coverage": 300000,
-        "deductible": "100 元",
-        "coverage": ["水上运动意外医疗", "意外身故/伤残"],
-        "exclusions": ["专业竞赛除外", "无资质教练指导除外"],
-        "claim_conditions": ["医院诊断证明", "活动证明"],
-        "effective_time": "次日零时生效",
-        "scenarios": ["潜水", "冲浪", "游泳", "漂流"],
+        "deductible": "CNY 100",
+        "coverage": ["Water sports accident medical care", "Accidental death/disability"],
+        "exclusions": ["Professional competitions excluded", "Unsupervised activities without certified instructors excluded"],
+        "claim_conditions": ["Hospital diagnosis certificate", "Activity proof"],
+        "effective_time": "Effective from midnight next day",
+        "scenarios": ["Diving", "Surfing", "Swimming", "River Rafting"],
     },
 
-    # ---------- 9. 户外运动险 ----------
+    # ---------- 9. Outdoor Sports Insurance ----------
     {
         "id": "OUTDOOR-01",
-        "company": "安联保险",
-        "name": "户外运动意外险",
-        "type": "户外运动险",
+        "company": "Allianz",
+        "name": "Outdoor Sports Accident Cover",
+        "type": "Outdoor Sports Insurance",
         "price": 25.0,
         "medical_coverage": 50000,
         "death_coverage": 300000,
-        "deductible": "100 元",
-        "coverage": ["户外运动意外医疗", "意外身故/伤残", "紧急救援"],
-        "exclusions": ["专业竞赛除外", "无资质教练指导除外"],
-        "claim_conditions": ["医院诊断证明", "活动证明"],
-        "effective_time": "次日零时生效",
-        "scenarios": ["登山", "徒步", "攀岩", "蹦极", "骑行", "露营"],
+        "deductible": "CNY 100",
+        "coverage": ["Outdoor sports accident medical care", "Accidental death/disability", "Emergency rescue"],
+        "exclusions": ["Professional competitions excluded", "Unsupervised activities without certified instructors excluded"],
+        "claim_conditions": ["Hospital diagnosis certificate", "Activity proof"],
+        "effective_time": "Effective from midnight next day",
+        "scenarios": ["Mountain Climbing", "Hiking", "Rock Climbing", "Bungee Jumping", "Cycling", "Camping"],
     },
 ]
 
 
 def get_products(required_types: Optional[List[str]] = None) -> List[Dict[str, Any]]:
     """
-    产品查询接口
-    - required_types: 可选，按保险类型筛选（必须与 A 的 needs 使用完全相同的名称）
+    Product query interface.
+    - required_types: optional, filter by insurance type (must use exactly the same names as A's needs)
     """
     if not required_types:
         return [p.copy() for p in PRODUCTS]
@@ -312,11 +315,11 @@ def get_products(required_types: Optional[List[str]] = None) -> List[Dict[str, A
 
 def create_order(selected_products: List[Dict[str, Any]], trip_info: Dict[str, Any]) -> Dict[str, Any]:
     """
-    订单创建接口（Demo 模拟）
-    必须返回：order_id, policy_id, status, total_price, start_date, end_date, products
+    Order creation interface (checkout for the demo).
+    Returns: order_id, policy_id, status, total_price, start_date, end_date, products
     """
     if not selected_products:
-        raise ValueError("selected_products 不能为空")
+        raise ValueError("selected_products cannot be empty")
 
     total = 0.0
     for p in selected_products:
@@ -332,7 +335,7 @@ def create_order(selected_products: List[Dict[str, Any]], trip_info: Dict[str, A
     return {
         "order_id": order_id,
         "policy_id": policy_id,
-        "status": "待支付",
+        "status": "Active",
         "total_price": round(total, 2),
         "start_date": trip_info.get("start_date"),
         "end_date": trip_info.get("end_date"),
@@ -340,33 +343,23 @@ def create_order(selected_products: List[Dict[str, Any]], trip_info: Dict[str, A
     }
 
 
-# ====================== 本地快速自测 ======================
+# ====================== Local quick self-test ======================
 if __name__ == "__main__":
-    print(f"产品总数: {len(PRODUCTS)}")
+    print(f"Total products: {len(PRODUCTS)}")
     types = sorted({p["type"] for p in PRODUCTS})
-    print(f"覆盖类型 ({len(types)}): {types}")
-    print("是否覆盖全部 9 类:", set(types) == set(ALL_TYPES))
+    print(f"Types covered ({len(types)}): {types}")
+    print("All 9 types covered:", set(types) == set(ALL_TYPES))
 
-    print("\n=== 飞机相关 4 类 ===")
-    plane = get_products(["航班延误险", "航班取消险", "航空意外险", "行李延误险"])
-    print(f"筛选到 {len(plane)} 款")
+    print("\n=== Flight-related 4 types ===")
+    plane = get_products(["Flight Delay Insurance", "Flight Cancellation Insurance",
+                          "Aviation Accident Insurance", "Baggage Delay Insurance"])
+    print(f"Filtered {len(plane)} products")
 
-    print("\n=== 模拟下单（预算约 100 元）===")
-    demo_trip = {
-        "start_date": "2027-01-01",
-        "end_date": "2027-01-05",
-        "transport": ["飞机"],
-        "activities": ["滑雪"],
-    }
-    selected = [
-        PRODUCTS[0],   # 延误 12
-        PRODUCTS[2],   # 取消 18
-        PRODUCTS[3],   # 航空意外 15
-        PRODUCTS[5],   # 行李 15
-        PRODUCTS[7],   # 综合意外 18
-        PRODUCTS[9],   # 医疗 20
-        PRODUCTS[11],  # 滑雪 22
-    ]
+    print("\n=== Sample checkout (budget ~CNY 100) ===")
+    demo_trip = {"start_date": "2027-01-01", "end_date": "2027-01-05",
+                 "transport": ["Flight"], "activities": ["Skiing"]}
+    selected = [PRODUCTS[0], PRODUCTS[2], PRODUCTS[3], PRODUCTS[5],
+                PRODUCTS[7], PRODUCTS[9], PRODUCTS[11]]
     order = create_order(selected, demo_trip)
-    print(f"总价: {order['total_price']} 元")
+    print(f"Total: {order['total_price']} CNY")
     print(order)

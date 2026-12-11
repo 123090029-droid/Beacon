@@ -46,8 +46,8 @@ def normalize_analysis(data):
         needs = [r.get("insurance_type") for r in risks if isinstance(r, dict)]
     return {
         **data,
-        "summary": data.get("summary", "已生成旅行风险分析。"),
-        "risk_level": data.get("risk_level", "待评估"),
+        "summary": data.get("summary", "Risk analysis generated."),
+        "risk_level": data.get("risk_level", "To assess"),
         "risks": [r for r in risks if isinstance(r, dict)],
         "needs": list(dict.fromkeys(str(x) for x in needs if x)),
     }
@@ -59,70 +59,70 @@ def normalize_product(raw):
     return {
         **raw,
         "id": str(raw.get("id") or raw.get("product_id") or raw.get("product_code") or "UNKNOWN"),
-        "company": str(raw.get("company") or raw.get("insurer") or "保险公司"),
-        "name": str(raw.get("name") or raw.get("product_name") or "未命名产品"),
-        "type": str(raw.get("type") or raw.get("insurance_type") or "其他"),
+        "company": str(raw.get("company") or raw.get("insurer") or "Insurer"),
+        "name": str(raw.get("name") or raw.get("product_name") or "Unnamed product"),
+        "type": str(raw.get("type") or raw.get("insurance_type") or "Other"),
         "price": float(raw.get("price", raw.get("premium", 0)) or 0),
         "medical_coverage": raw.get("medical_coverage", raw.get("medical_amount", 0)) or 0,
         "death_coverage": raw.get("death_coverage", raw.get("accidental_death_coverage", 0)) or 0,
-        "deductible": raw.get("deductible", "以条款为准"),
+        "deductible": raw.get("deductible", "As per policy terms"),
         "coverage": _as_list(raw.get("coverage") or raw.get("coverage_scope")),
         "exclusions": _as_list(raw.get("exclusions") or raw.get("exclusion")),
         "claim_conditions": _as_list(raw.get("claim_conditions") or raw.get("claim_requirements")),
-        "effective_time": raw.get("effective_time", "以正式保单约定为准"),
+        "effective_time": raw.get("effective_time", "As stated on the policy"),
         "scenarios": _as_list(raw.get("scenarios") or raw.get("applicable_scenarios")),
         "coverage_options": _as_list(raw.get("coverage_options")),
     }
 
 
 def demo_analyze_trip(trip):
-    # A 未接入时，用规则生成演示风险；不代表真实风险预测。
+    # Fallback rules when A is not connected; not real risk prediction.
     transport = "、".join(trip.get("transport", []))
     activities = trip.get("activities", [])
     risks = []
 
-    if "飞机" in transport:
+    if "Flight" in transport:
         risks.extend([
-            {"scene": "出发及返程", "risk": "航班延误或取消",
-             "insurance_type": "航班延误险", "level": "中",
-             "reason": "行程包含往返航班，可关注延误、取消的合同责任及证明要求。"},
-            {"scene": "飞行途中", "risk": "航空意外",
-             "insurance_type": "航空意外险", "level": "低",
-             "reason": "可按个人风险偏好了解航空意外保障及适用交通工具。"},
+            {"scene": "Outbound and return", "risk": "Flight delay or cancellation",
+             "insurance_type": "Flight Delay Insurance", "level": "Medium",
+             "reason": "Round-trip flights involved — check the contractual liability and proof requirements for delays and cancellations."},
+            {"scene": "In flight", "risk": "Aviation accident",
+             "insurance_type": "Aviation Accident Insurance", "level": "Low",
+             "reason": "Consider aviation accident cover and applicable transport definitions based on your risk preference."},
         ])
 
     activity_map = {
-        "滑雪": ("滑雪专项险", "滑雪摔伤及运动意外"),
-        "滑冰": ("滑雪专项险", "冰雪运动意外"),
-        "潜水": ("综合意外险", "水上运动意外"),
-        "冲浪": ("综合意外险", "水上运动意外"),
-        "登山": ("综合意外险", "登山及户外意外"),
-        "徒步": ("综合意外险", "徒步过程中的意外"),
-        "攀岩": ("综合意外险", "攀岩活动意外"),
-        "骑行": ("综合意外险", "骑行过程中的意外"),
+        "Skiing": ("Ski Insurance", "Ski falls and sport injuries"),
+        "Ice Skating": ("Ski Insurance", "Ice and snow sport injuries"),
+        "Diving": ("Water Sports Insurance", "Water sports injuries"),
+        "Surfing": ("Water Sports Insurance", "Water sports injuries"),
+        "Mountain Climbing": ("Outdoor Sports Insurance", "Mountain and outdoor accidents"),
+        "Hiking": ("Outdoor Sports Insurance", "Accidents while hiking"),
+        "Rock Climbing": ("Outdoor Sports Insurance", "Climbing accidents"),
+        "Cycling": ("Outdoor Sports Insurance", "Accidents while cycling"),
     }
     for activity in activities:
         for keyword, (insurance, risk_name) in activity_map.items():
             if keyword in activity:
                 risks.append({
                     "scene": activity, "risk": risk_name, "insurance_type": insurance,
-                    "level": "需重点关注",
-                    "reason": "专项活动可能受到普通保险责任或免责条款限制，应核对承保活动和场地。",
+                    "level": "Attention required",
+                    "reason": "Specialty activities may be limited by general policy liability or exclusions; verify covered activities and venues.",
                 })
                 break
 
     risks.extend([
-        {"scene": "目的地旅行期间", "risk": "一般意外事故",
-         "insurance_type": "综合意外险", "level": "中",
-         "reason": "可关注旅行期间意外身故、伤残及意外医疗责任。"},
-        {"scene": "整个旅行期间", "risk": "突发疾病及医疗支出",
-         "insurance_type": "旅行医疗险", "level": "中",
-         "reason": "可关注医疗保额、免赔额、医院范围及紧急救援责任。"},
+        {"scene": "During the trip", "risk": "General accidents",
+         "insurance_type": "General Accident Insurance", "level": "Medium",
+         "reason": "Watch for accidental death, disability and medical liability during the trip."},
+        {"scene": "Entire trip", "risk": "Sudden illness and medical expenses",
+         "insurance_type": "Travel Medical Insurance", "level": "Medium",
+         "reason": "Watch for medical sums insured, deductibles, hospital scope and emergency rescue liability."},
     ])
     needs = list(dict.fromkeys(r["insurance_type"] for r in risks))
     return normalize_analysis({
-        "summary": f"根据 {trip.get('departure')} 至 {trip.get('destination')} 的出行方式和活动，生成了 {len(risks)} 项演示风险提示。",
-        "risk_level": "需重点关注" if any(r["level"] == "需重点关注" for r in risks) else "中等",
+        "summary": f"Based on the transport and activities of your {trip.get('departure')} to {trip.get('destination')} trip, {len(risks)} risk scenarios were generated.",
+        "risk_level": "Attention required" if any(r["level"] == "Attention required" for r in risks) else "Moderate",
         "risks": risks,
         "needs": needs,
     })
@@ -142,13 +142,17 @@ def ask_agent(question, trip=None):
     if callable(fn):
         return str(fn(question, trip_info=trip))
     q = question.lower()
-    if any(x in q for x in ["滑雪", "滑冰", "潜水", "运动"]):
-        return "普通意外险不一定承保专项运动。请核对产品条款中的活动类型、场地、运动等级及免责责任。"
-    if any(x in q for x in ["延误", "取消", "航班"]):
-        return "请重点核对延误时长要求、责任原因、航班证明、保障生效时间及申请期限。"
-    if any(x in q for x in ["理赔", "材料", "发票"]):
-        return "不同事故所需材料不同。可先准备事故经过、诊断证明、病历、费用凭证或航班证明，最终以保险公司要求为准。"
-    return "你可以告诉我旅行活动、交通方式或想了解的保险责任。我会帮助你梳理应关注的保障范围和免责条款。"
+    if any(x in q for x in ["ski", "skating", "dive", "sport", "滑雪"]):
+        return ("General accident insurance may not cover specialty sports. Check the covered activity "
+                "types, venues, skill levels and exclusions in the product wording.")
+    if any(x in q for x in ["delay", "cancel", "flight", "延误"]):
+        return ("Focus on the delay-duration threshold, covered causes, flight proof requirements, "
+                "effective time and claim deadlines in the policy.")
+    if any(x in q for x in ["claim", "documents", "invoice", "理赔"]):
+        return ("Required documents vary by incident type. Prepare the incident statement, diagnosis, "
+                "medical records, invoices or flight certificates; the insurer's requirements prevail.")
+    return ("Tell me about your travel activities, transport mode, or the coverage you're curious about. "
+            "I'll help you sort out what's covered and what's excluded.")
 
 
 def get_products(required_types=None):

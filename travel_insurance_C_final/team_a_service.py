@@ -1,34 +1,35 @@
-"""[A 模块] AI 风险识别 / 保险推荐 / AI 聊天顾问 —— Python 接口版。
+"""[A Module] AI risk analysis / insurance recommendation / AI advisor chat — Python service.
 
-按《A_B接口对接指南》约定提供两个函数，文件放在 app.py 同级目录即可：
-    analyze_trip(trip_info) -> dict          # 旅行风险分析
-    chat(question, trip_info=None) -> str     # AI 顾问聊天
+Interface contract (see A_B Integration Guide):
+    analyze_trip(trip_info) -> dict          # trip risk analysis
+    chat(question, trip_info=None) -> str    # AI advisor chat
 
-与仓库 React+TS 版（src/engine/）同源的 20 条风险规则 + 顾问话术库，
-针对 C 的 Streamlit 表单做了三处适配：
-    1. 新增"露营 → 户外运动险"规则（C 的活动选项里有露营，TS 契约暂无）；
-    2. trip_info.description（自然语言补充）中的活动/交通关键词会合并进匹配
-       ——只增不减：用户漏勾"滑雪"但描述里写了，AI 仍能识别；
-    3. risk_level 使用 C 的 UI 词汇（需重点关注 / 中等 / 较低）。
+English UI edition (team review 2026-12-11): rules, reasons, summaries and
+advisor scripts are all in English, aligned with the English insurance-type
+vocabulary shared with B's catalog (single alignment axis — must match exactly).
 
-字段兼容：同时接受 start_date/end_date（C 表单）与 departure_date/return_date
-（TS 契约）；transport 兼容字符串或列表；activities/transport 缺失按空处理。
+Field compatibility: accepts start_date/end_date (UI form) and
+departure_date/return_date (React-era contract); transport may be str or list;
+activities/transport default to empty. Free-text `description` hints are matched
+in both English and Chinese (additive only — never removes checked items).
 
-输出结构（C 的 adapters.normalize_analysis 会做兜底，本模块已按约定给全）：
+Output structure:
     {
-      "summary": str,            # 总体风险报告
-      "risk_level": str,         # 需重点关注 / 中等 / 较低
-      "needs": [str],            # 去重后的保险类型清单（与 B 产品 type 对齐 ★）
+      "summary": str,            # overall risk report
+      "risk_level": str,        # "Attention required" / "Moderate" / "Low"
+      "needs": [str],            # deduped insurance-type list (matches B's product type)
       "risks": [{"scene", "risk", "insurance_type", "level", "reason"}]
     }
 
-保险类型词汇（与 B 产品库 type 必须完全一致）：
-    航班延误险 / 航班取消险 / 航空意外险 / 行李延误险 / 综合意外险 /
-    旅行医疗险 / 滑雪专项险 / 水上运动险 / 户外运动险
+Insurance type vocabulary (must equal B's product `type` field, word for word):
+    Flight Delay Insurance / Flight Cancellation Insurance / Aviation Accident
+    Insurance / Baggage Delay Insurance / General Accident Insurance /
+    Travel Medical Insurance / Ski Insurance / Water Sports Insurance /
+    Outdoor Sports Insurance
 """
 
 # ---------------------------------------------------------------------------
-# 工具：旅行计划归一化
+# Normalization helpers
 # ---------------------------------------------------------------------------
 
 
@@ -41,174 +42,181 @@ def _as_list(value):
 
 
 def _normalize_trip(trip_info):
-    """兼容 C 表单与 TS 契约两种字段名，输出内部统一结构。"""
+    """Accept both the UI form fields and the React-era contract field names."""
     trip = dict(trip_info or {})
-    transport = _as_list(trip.get("transport"))
-    activities = _as_list(trip.get("activities"))
-    budget = float(trip.get("budget") or 0)
-    duration = trip.get("duration") or 0
     return {
         "departure": str(trip.get("departure") or ""),
         "destination": str(trip.get("destination") or ""),
         "start_date": trip.get("start_date") or trip.get("departure_date") or "",
         "end_date": trip.get("end_date") or trip.get("return_date") or "",
-        "duration": int(duration or 0),
-        "transport": transport,
-        "activities": activities,
-        "budget": budget,
+        "duration": int(trip.get("duration") or 0),
+        "transport": _as_list(trip.get("transport")),
+        "activities": _as_list(trip.get("activities")),
+        "budget": float(trip.get("budget") or 0),
         "description": str(trip.get("description") or ""),
     }
 
 
-def _merge_description_hints(trip):
-    """把自然语言补充中的活动/交通关键词合并进匹配集合（只增不减）。
+# Free-text hints, bilingual: matched additively into the checked sets.
+_ACTIVITY_HINTS = {
+    "Skiing": ["ski", "skiing", "滑雪"],
+    "Ice Skating": ["ice skating", "skating", "滑冰"],
+    "Snowmobiling": ["snowmobile", "雪地摩托"],
+    "Diving": ["diving", "dive", "潜水"],
+    "Surfing": ["surfing", "surf", "冲浪"],
+    "Swimming": ["swimming", "swim", "游泳"],
+    "River Rafting": ["rafting", "漂流"],
+    "Mountain Climbing": ["mountain climbing", "climbing mountain", "登山"],
+    "Hiking": ["hiking", "hike", "trekking", "徒步"],
+    "Rock Climbing": ["rock climbing", "攀岩"],
+    "Bungee Jumping": ["bungee", "蹦极"],
+    "Cycling": ["cycling", "biking", "骑行"],
+    "Camping": ["camping", "露营"],
+}
+_TRANSPORT_HINTS = {
+    "Flight": ["flight", "fly", "flying", "plane", "airplane", "airport", "飞机", "航班"],
+    "High-Speed Rail": ["high-speed rail", "high speed rail", "train", "高铁", "火车"],
+    "Self-Drive": ["self-drive", "self drive", "road trip", "driving", "自驾"],
+    "Car Rental": ["rental car", "rent a car", "car rental", "租车"],
+}
 
-    这是"自然语言交互"能力的基础：用户在补充描述里写"主要去亚布力滑雪"，
-    即使忘了勾选滑雪活动，风险识别也不会漏。
+
+def _merge_description_hints(trip):
+    """Merge free-text activity/transport keywords into the checked sets (additive only).
+
+    If a traveler writes 'mainly skiing at Yabuli' in the notes but forgets to
+    tick Skiing, the risk analysis still catches it.
     """
     text = trip["description"].lower()
     if not text:
         return trip
-    activity_hints = [
-        "滑雪", "滑冰", "雪地摩托", "潜水", "冲浪", "游泳", "漂流",
-        "登山", "徒步", "攀岩", "蹦极", "骑行", "露营",
-    ]
-    transport_hints = {
-        "飞机": ["飞机", "航班", "坐飞机", "乘飞机"],
-        "高铁": ["高铁", "火车", "动车"],
-        "自驾": ["自驾"],
-        "租车": ["租车"],
-    }
-    for hint in activity_hints:
-        if hint in text and hint not in trip["activities"]:
-            trip["activities"].append(hint)
-    for mode, keywords in transport_hints.items():
+    for activity, keywords in _ACTIVITY_HINTS.items():
+        if any(k in text for k in keywords) and activity not in trip["activities"]:
+            trip["activities"].append(activity)
+    for mode, keywords in _TRANSPORT_HINTS.items():
         if any(k in text for k in keywords) and mode not in trip["transport"]:
             trip["transport"].append(mode)
     return trip
 
 
 def _fmt_money(value):
-    """50000 → '5万'，15000 → '1.5万'，15 → '15'。"""
+    """50000 -> '50,000'."""
     try:
-        n = float(value)
+        return f"{float(value):,.0f}"
     except (TypeError, ValueError):
-        return "以条款为准"
-    if n >= 10000:
-        return f"{n / 10000:g}万"
-    return f"{n:g}"
+        return "as per policy terms"
 
 
 # ---------------------------------------------------------------------------
-# 风险规则库（20 条 + 露营，与 src/engine/riskRules.ts 同源）
-# 风险等级：低=概率低或后果可控；中=较常见或需技巧体能；高=高速/高空/水下/极限
+# Risk rule base (21 rules; mirrors src/engine/riskRules.ts)
+# level: "Low" = rare or manageable; "Medium" = common or skill-dependent;
+#        "High" = high speed / altitude / underwater / extreme sport
 # ---------------------------------------------------------------------------
 
 RISK_RULES = [
-    # ---- 交通：飞机 ----
-    {"scene": "航空出行", "risk": "航班延误", "insurance_type": "航班延误险", "level": "中",
-     "reason": "冬季冰雪、雷雨等天气容易造成航班延误，延误后的额外食宿费用可以用延误险覆盖",
-     "match": lambda t, a: "飞机" in t},
-    {"scene": "航空出行", "risk": "航班取消", "insurance_type": "航班取消险", "level": "低",
-     "reason": "极端天气或航空管制可能导致航班取消，临时改签和住宿损失可用取消险补偿",
-     "match": lambda t, a: "飞机" in t},
-    {"scene": "航空出行", "risk": "航空意外", "insurance_type": "航空意外险", "level": "低",
-     "reason": "航空意外概率极低，但这类保险保额高、保费便宜，适合作为基础保障",
-     "match": lambda t, a: "飞机" in t},
-    {"scene": "航空出行", "risk": "行李延误 / 行李丢失", "insurance_type": "行李延误险", "level": "低",
-     "reason": "中转较多或天气异常时行李延误并不少见，延误期间购置必需品的支出可获得补偿",
-     "match": lambda t, a: "飞机" in t},
-    # ---- 交通：自驾 / 租车 ----
-    {"scene": "自驾/租车出行", "risk": "交通事故 / 路况不熟", "insurance_type": "综合意外险", "level": "中",
-     "reason": "异地驾驶对路况和交规不熟悉，长途疲劳驾驶风险高于日常，建议把综合意外险保额配足",
-     "match": lambda t, a: ("自驾" in t or "租车" in t)},
-    # ---- 交通：高铁（安全性高，综合意外险兜底，不设专项）----
-    {"scene": "高铁出行", "risk": "车站及车厢内意外伤害", "insurance_type": "综合意外险", "level": "低",
-     "reason": "高铁准点率和安全性都很高，综合意外险即可覆盖途中意外，无需额外专项保险",
-     "match": lambda t, a: "高铁" in t},
-    # ---- 基础保障：任何旅程恒命中 ----
-    {"scene": "整个旅程", "risk": "日常意外伤害（跌倒、碰撞等）", "insurance_type": "综合意外险", "level": "中",
-     "reason": "旅行期间长时间处于陌生环境，跌倒、碰撞等日常意外始终存在，综合意外险是基础配置",
+    # ---- Transport: Flight ----
+    {"scene": "Air travel", "risk": "Flight delay", "insurance_type": "Flight Delay Insurance", "level": "Medium",
+     "reason": "Winter storms and summer thunderstorms frequently delay flights; a delay allowance covers the extra meals and hotel nights while you wait",
+     "match": lambda t, a: "Flight" in t},
+    {"scene": "Air travel", "risk": "Flight cancellation", "insurance_type": "Flight Cancellation Insurance", "level": "Low",
+     "reason": "Severe weather or air-traffic control can cancel a flight; rebooking and accommodation losses are compensable",
+     "match": lambda t, a: "Flight" in t},
+    {"scene": "Air travel", "risk": "Aviation accident", "insurance_type": "Aviation Accident Insurance", "level": "Low",
+     "reason": "Extremely rare, but this cover offers a high sum insured for a very small premium — cheap peace of mind",
+     "match": lambda t, a: "Flight" in t},
+    {"scene": "Air travel", "risk": "Baggage delay / loss", "insurance_type": "Baggage Delay Insurance", "level": "Low",
+     "reason": "Baggage misroutes are not rare on connecting itineraries; this covers essentials you buy while waiting",
+     "match": lambda t, a: "Flight" in t},
+    # ---- Transport: Self-Drive / Car Rental ----
+    {"scene": "Self-drive / rental", "risk": "Road accident / unfamiliar roads", "insurance_type": "General Accident Insurance", "level": "Medium",
+     "reason": "Unfamiliar roads, local rules and long hours behind the wheel raise accident risk above daily driving — make sure accident cover is adequate",
+     "match": lambda t, a: ("Self-Drive" in t or "Car Rental" in t)},
+    # ---- Transport: High-Speed Rail (very safe; general cover suffices) ----
+    {"scene": "Rail travel", "risk": "Accidents in stations and onboard", "insurance_type": "General Accident Insurance", "level": "Low",
+     "reason": "High-speed rail is extremely punctual and safe; general accident cover is sufficient, no dedicated rail product needed",
+     "match": lambda t, a: "High-Speed Rail" in t},
+    # ---- Base protection: always present ----
+    {"scene": "Entire trip", "risk": "Everyday accidents (falls, collisions)", "insurance_type": "General Accident Insurance", "level": "Medium",
+     "reason": "You spend the whole trip in unfamiliar surroundings, so everyday accident risk is constant — general accident cover is the foundation",
      "match": lambda t, a: True},
-    {"scene": "整个旅程", "risk": "突发疾病 / 意外医疗支出", "insurance_type": "旅行医疗险", "level": "中",
-     "reason": "异地就医的挂号住院费用高、医保报销比例可能下降，旅行医疗险能覆盖突发医疗支出",
+    {"scene": "Entire trip", "risk": "Sudden illness / unexpected medical bills", "insurance_type": "Travel Medical Insurance", "level": "Medium",
+     "reason": "Away-from-home medical care is expensive and your usual reimbursement rate may drop — travel medical cover absorbs the surprise",
      "match": lambda t, a: True},
-    # ---- 雪上活动 ----
-    {"scene": "滑雪活动", "risk": "滑雪摔伤 / 运动意外", "insurance_type": "滑雪专项险", "level": "高",
-     "reason": "滑雪属于高风险运动，普通意外险通常不承保，需要明确包含滑雪的专项保险",
-     "match": lambda t, a: "滑雪" in a},
-    {"scene": "滑冰活动", "risk": "滑冰摔伤", "insurance_type": "滑雪专项险", "level": "中",
-     "reason": "冰面摔倒是最常见的滑冰意外，可能造成骨折或脑震荡，普通意外险通常不承保冰上运动",
-     "match": lambda t, a: "滑冰" in a},
-    {"scene": "雪地摩托", "risk": "雪地摩托碰撞 / 翻车", "insurance_type": "滑雪专项险", "level": "高",
-     "reason": "雪地摩托速度快、雪况多变，碰撞与翻车风险高，且多数普通意外险将其列为免责运动",
-     "match": lambda t, a: "雪地摩托" in a},
-    # ---- 水上活动 ----
-    {"scene": "潜水活动", "risk": "潜水意外 / 减压病", "insurance_type": "水上运动险", "level": "高",
-     "reason": "潜水是高风险水下活动，耳气压伤、减压病等后果严重，务必确认保单明确承保潜水项目",
-     "match": lambda t, a: "潜水" in a},
-    {"scene": "冲浪活动", "risk": "冲浪受伤 / 溺水", "insurance_type": "水上运动险", "level": "中",
-     "reason": "冲浪对体能和技巧要求较高，海浪与礁石都可能造成受伤，普通意外险通常不承保海上运动",
-     "match": lambda t, a: "冲浪" in a},
-    {"scene": "游泳活动", "risk": "游泳溺水 / 意外受伤", "insurance_type": "水上运动险", "level": "低",
-     "reason": "开放水域游泳存在溺水风险，泳池湿滑摔倒也时有发生，可用低保费的水上运动险补充覆盖",
-     "match": lambda t, a: "游泳" in a},
-    {"scene": "漂流活动", "risk": "漂流落水 / 磕碰受伤", "insurance_type": "水上运动险", "level": "中",
-     "reason": "漂流全程落水概率高，岩石磕碰可能造成外伤，建议确认保单将漂流列入保障范围",
-     "match": lambda t, a: "漂流" in a},
-    # ---- 户外活动 ----
-    {"scene": "登山活动", "risk": "登山坠落 / 失温", "insurance_type": "户外运动险", "level": "中",
-     "reason": "山地天气多变、路面湿滑，坠落与失温是登山的主要风险，建议选择含紧急救援的户外运动险",
-     "match": lambda t, a: "登山" in a},
-    {"scene": "徒步活动", "risk": "徒步扭伤 / 迷路", "insurance_type": "户外运动险", "level": "低",
-     "reason": "长时间徒步容易扭伤脚踝，山区迷路可能需要救援，户外运动险通常包含救援保障",
-     "match": lambda t, a: "徒步" in a},
-    {"scene": "攀岩活动", "risk": "攀岩坠落", "insurance_type": "户外运动险", "level": "高",
-     "reason": "攀岩属于高空极限运动，坠落后果严重，普通意外险基本不承保，需要专项户外保障",
-     "match": lambda t, a: "攀岩" in a},
-    {"scene": "蹦极", "risk": "蹦极装备 / 高空风险", "insurance_type": "户外运动险", "level": "高",
-     "reason": "蹦极对装备和操作规范要求极高，通常被普通意外险列为免责，建议专项保障",
-     "match": lambda t, a: "蹦极" in a},
-    {"scene": "骑行活动", "risk": "骑行摔伤 / 交通事故", "insurance_type": "户外运动险", "level": "低",
-     "reason": "骑行摔伤及与车辆碰撞的风险高于步行，建议为含骑行的旅程补充户外运动保障",
-     "match": lambda t, a: "骑行" in a},
-    # ---- 露营（C 表单新增活动，TS 契约暂无）----
-    {"scene": "露营活动", "risk": "野外环境风险 / 受凉生病", "insurance_type": "户外运动险", "level": "低",
-     "reason": "野外露营存在昼夜温差受凉、装备用火等风险，建议补充含露营场景的户外运动保障",
-     "match": lambda t, a: "露营" in a},
+    # ---- Snow activities -> Ski Insurance ----
+    {"scene": "Skiing", "risk": "Ski falls / sport injuries", "insurance_type": "Ski Insurance", "level": "High",
+     "reason": "Skiing is a high-risk sport normally excluded from general accident cover — you need a product that explicitly covers skiing",
+     "match": lambda t, a: "Skiing" in a},
+    {"scene": "Ice skating", "risk": "Falls on the ice", "insurance_type": "Ski Insurance", "level": "Medium",
+     "reason": "Falls are the most common skating accident and can cause fractures or concussion; ice sports are usually excluded from general cover",
+     "match": lambda t, a: "Ice Skating" in a},
+    {"scene": "Snowmobiling", "risk": "Snowmobile collision / rollover", "insurance_type": "Ski Insurance", "level": "High",
+     "reason": "High speed on unpredictable snow makes collisions and rollovers a real risk, and most general policies list it as excluded",
+     "match": lambda t, a: "Snowmobiling" in a},
+    # ---- Water activities -> Water Sports Insurance ----
+    {"scene": "Diving", "risk": "Diving accidents / decompression sickness", "insurance_type": "Water Sports Insurance", "level": "High",
+     "reason": "Diving is an underwater high-risk activity — barotrauma and decompression sickness are serious; confirm the policy explicitly covers diving",
+     "match": lambda t, a: "Diving" in a},
+    {"scene": "Surfing", "risk": "Surfing injuries / drowning", "insurance_type": "Water Sports Insurance", "level": "Medium",
+     "reason": "Surfing demands fitness and skill; waves and reefs both cause injuries, and sea sports are usually excluded from general cover",
+     "match": lambda t, a: "Surfing" in a},
+    {"scene": "Swimming", "risk": "Drowning / slips at the pool", "insurance_type": "Water Sports Insurance", "level": "Low",
+     "reason": "Open-water swimming carries drowning risk and pools are slippery — cheap water sports cover closes the gap",
+     "match": lambda t, a: "Swimming" in a},
+    {"scene": "River rafting", "risk": "Falls overboard / impact injuries", "insurance_type": "Water Sports Insurance", "level": "Medium",
+     "reason": "You will get wet and rocks are hard; confirm the policy lists rafting among covered activities",
+     "match": lambda t, a: "River Rafting" in a},
+    # ---- Outdoor activities -> Outdoor Sports Insurance ----
+    {"scene": "Mountain climbing", "risk": "Falls / hypothermia", "insurance_type": "Outdoor Sports Insurance", "level": "Medium",
+     "reason": "Mountain weather changes fast and trails are slippery; choose outdoor cover that includes emergency rescue",
+     "match": lambda t, a: "Mountain Climbing" in a},
+    {"scene": "Hiking", "risk": "Ankle sprains / getting lost", "insurance_type": "Outdoor Sports Insurance", "level": "Low",
+     "reason": "Long hikes invite ankle sprains and mountain rescue is costly — outdoor cover typically includes rescue services",
+     "match": lambda t, a: "Hiking" in a},
+    {"scene": "Rock climbing", "risk": "Climbing falls", "insurance_type": "Outdoor Sports Insurance", "level": "High",
+     "reason": "Climbing is an extreme altitude sport with severe fall consequences, almost never covered by general accident policies",
+     "match": lambda t, a: "Rock Climbing" in a},
+    {"scene": "Bungee jumping", "risk": "Equipment / altitude risk", "insurance_type": "Outdoor Sports Insurance", "level": "High",
+     "reason": "Bungee demands flawless equipment and procedures and is listed as excluded by most general policies — dedicated cover is required",
+     "match": lambda t, a: "Bungee Jumping" in a},
+    {"scene": "Cycling", "risk": "Falls / traffic collisions", "insurance_type": "Outdoor Sports Insurance", "level": "Low",
+     "reason": "Cycling falls and collisions with vehicles are more likely than on foot — worth adding outdoor cover for cycling trips",
+     "match": lambda t, a: "Cycling" in a},
+    {"scene": "Camping", "risk": "Wilderness exposure / illness", "insurance_type": "Outdoor Sports Insurance", "level": "Low",
+     "reason": "Overnights outdoors bring temperature swings and campsite hazards — add outdoor cover that includes camping scenarios",
+     "match": lambda t, a: "Camping" in a},
 ]
 
-# 保险类型全集（与 src/types 的 InsuranceType 对齐）
 ALL_TYPES = [
-    "航班延误险", "航班取消险", "航空意外险", "行李延误险",
-    "综合意外险", "旅行医疗险", "滑雪专项险", "水上运动险", "户外运动险",
+    "Flight Delay Insurance", "Flight Cancellation Insurance",
+    "Aviation Accident Insurance", "Baggage Delay Insurance",
+    "General Accident Insurance", "Travel Medical Insurance",
+    "Ski Insurance", "Water Sports Insurance", "Outdoor Sports Insurance",
 ]
 
-# 活动 → 专项保险（顾问话术用，与规则库映射一致）
 ACTIVITY_SPECIALTY = {
-    "滑雪": ("滑雪专项险", "高风险运动"),
-    "滑冰": ("滑雪专项险", "冰上运动"),
-    "雪地摩托": ("滑雪专项险", "高速雪上运动"),
-    "潜水": ("水上运动险", "水下高风险活动"),
-    "冲浪": ("水上运动险", "海上运动"),
-    "游泳": ("水上运动险", "水上活动"),
-    "漂流": ("水上运动险", "激流运动"),
-    "登山": ("户外运动险", "山地运动"),
-    "徒步": ("户外运动险", "长时间户外运动"),
-    "攀岩": ("户外运动险", "高空极限运动"),
-    "蹦极": ("户外运动险", "高空极限运动"),
-    "骑行": ("户外运动险", "道路运动"),
-    "露营": ("户外运动险", "野外活动"),
+    "Skiing": ("Ski Insurance", "high-risk sport"),
+    "Ice Skating": ("Ski Insurance", "ice sport"),
+    "Snowmobiling": ("Ski Insurance", "high-speed snow sport"),
+    "Diving": ("Water Sports Insurance", "underwater high-risk activity"),
+    "Surfing": ("Water Sports Insurance", "ocean sport"),
+    "Swimming": ("Water Sports Insurance", "water activity"),
+    "River Rafting": ("Water Sports Insurance", "whitewater sport"),
+    "Mountain Climbing": ("Outdoor Sports Insurance", "mountain sport"),
+    "Hiking": ("Outdoor Sports Insurance", "long-duration outdoor activity"),
+    "Rock Climbing": ("Outdoor Sports Insurance", "extreme altitude sport"),
+    "Bungee Jumping": ("Outdoor Sports Insurance", "extreme altitude sport"),
+    "Cycling": ("Outdoor Sports Insurance", "road sport"),
+    "Camping": ("Outdoor Sports Insurance", "outdoor overnight activity"),
 }
 
 
 # ---------------------------------------------------------------------------
-# 接口 ①：旅行风险分析
+# Interface 1: trip risk analysis
 # ---------------------------------------------------------------------------
 
 
 def analyze_trip(trip_info):
-    """旅行计划 → 风险评估 + 保险需求清单。"""
+    """Trip plan -> risk assessment + insurance needs list."""
     trip = _merge_description_hints(_normalize_trip(trip_info))
 
     risks = [
@@ -227,48 +235,48 @@ def analyze_trip(trip_info):
 
 
 def _overall_level(risks):
-    if any(r["level"] == "高" for r in risks):
-        return "需重点关注"
-    if any(r["level"] == "中" for r in risks):
-        return "中等"
-    return "较低"
+    if any(r["level"] == "High" for r in risks):
+        return "Attention required"
+    if any(r["level"] == "Medium" for r in risks):
+        return "Moderate"
+    return "Low"
 
 
 def _build_summary(trip, risks, needs):
     if not risks:
-        return "本次行程未识别到明显风险场景。如仍有顾虑，可保留综合意外险与旅行医疗险作为基础保障。"
+        return ("No significant risk scenarios detected for this trip. If you'd like a safety net, "
+                "keep General Accident Insurance and Travel Medical Insurance as base protection.")
 
     scenes = []
     for scene in dict.fromkeys(r["scene"] for r in risks):
-        items = "、".join(r["risk"] for r in risks if r["scene"] == scene)
-        scenes.append(f"{scene}（{items}）")
+        items = ", ".join(r["risk"] for r in risks if r["scene"] == scene)
+        scenes.append(f"{scene} ({items})")
 
-    route = f"{trip['departure']} → {trip['destination']}"
+    route = f"{trip['departure']} to {trip['destination']}"
     if trip["duration"] > 0:
-        route += f"（{trip['duration']} 天）"
-    summary = f"{route}行程识别出 {len(risks)} 项风险：{'；'.join(scenes)}。建议配置：{'、'.join(needs)}。"
+        route += f", {trip['duration']} days"
+    summary = (f"{route}: {len(risks)} risk scenarios identified — {'; '.join(scenes)}. "
+               f"Recommended coverage: {', '.join(needs)}.")
 
-    high = sum(1 for r in risks if r["level"] == "高")
+    high = sum(1 for r in risks if r["level"] == "High")
     if high:
-        summary += f"其中 {high} 项为高风险，建议优先保证对应保障的保额。"
+        summary += f" {high} of them are high risk — prioritize sum insured for those."
     if trip["budget"] > 0:
-        summary += (
-            f"你的预算为 ¥{_fmt_money(trip['budget'])}，"
-            "可在保险组合页对比各公司产品并自由调整档位。"
-        )
+        summary += (f" Your budget is CNY {_fmt_money(trip['budget'])}; "
+                    "compare plans on the Portfolio page and adjust tiers freely.")
     return summary
 
 
 # ---------------------------------------------------------------------------
-# 接口 ②：AI 顾问聊天
+# Interface 2: AI advisor chat
 # ---------------------------------------------------------------------------
 
 
 def _b_products(insurance_type):
-    """尝试读取 B 的在售产品（team_b_service.py 存在时）。
+    """Best-effort call into B's catalog (team_b_service.get_products).
 
-    A 对 B 只做尽力调用：B 未交付 / 接口异常时返回空列表，话术自动降级，
-    绝不因 B 的问题导致聊天报错。
+    Returns [] when B is absent or fails — the advisor degrades gracefully
+    and never breaks the chat because of B.
     """
     try:
         from importlib import import_module
@@ -289,185 +297,191 @@ def _product_lines(products):
     lines = []
     for p in products:
         lines.append(
-            f"· {p.get('company', '保险公司')}《{p.get('name', '未命名产品')}》"
-            f"¥{_fmt_money(p.get('price', 0))}："
-            f"意外医疗保额 {_fmt_money(p.get('medical_coverage', 0))}，"
-            f"意外身故/伤残 {_fmt_money(p.get('death_coverage', p.get('accident_coverage', 0)))}"
+            f"- {p.get('company', 'Insurer')} '{p.get('name', 'Unnamed product')}' "
+            f"CNY {_fmt_money(p.get('price', 0))}: medical sum insured CNY "
+            f"{_fmt_money(p.get('medical_coverage', 0))}, accidental death/disability CNY "
+            f"{_fmt_money(p.get('death_coverage', p.get('accident_coverage', 0)))}"
         )
     return lines
 
 
 def _find_type_in(text):
     for t in ALL_TYPES:
-        if t in text or t.replace("专项险", "") in text:
+        if t.lower() in text:
+            return t
+    lowered = {
+        "flight delay": "Flight Delay Insurance",
+        "cancellation": "Flight Cancellation Insurance",
+        "aviation": "Aviation Accident Insurance",
+        "baggage": "Baggage Delay Insurance",
+        "general accident": "General Accident Insurance",
+        "medical": "Travel Medical Insurance",
+        "ski": "Ski Insurance",
+        "water": "Water Sports Insurance",
+        "outdoor": "Outdoor Sports Insurance",
+    }
+    for key, t in lowered.items():
+        if key in text:
             return t
     return None
 
 
 def _greet_reply():
-    return (
-        "你好！我是 Beacon AI 保险顾问 ✨\n我可以帮你：\n"
-        "· 解读保险条款（如“滑雪摔伤，普通意外险能赔吗？”）\n"
-        "· 对比不同公司的产品\n"
-        "· 解答理赔流程问题\n"
-        "也可以直接告诉我你的旅行计划，我来帮你分析需要什么保障。"
-    )
+    return ("Hello! I'm your Beacon insurance advisor.\n"
+            "I can help you with:\n"
+            "- Policy wording (e.g. 'If I get hurt skiing, does general accident insurance pay?')\n"
+            "- Comparing products across insurers\n"
+            "- How claims work\n"
+            "Or just tell me your travel plans and I'll figure out what coverage you need.")
 
 
 def _delay_claim_reply(trip):
-    dest = f"往返{trip['destination']}的航班" if trip and trip.get("destination") else "你的航班"
-    return (
-        "航班延误险的理赔是全自动的，这也是 Beacon 的特色之一：\n"
-        f"1. 购买后平台持续追踪{dest}状态；\n"
-        "2. 一旦识别到延误达到赔付标准，系统自动发起理赔并通知你；\n"
-        "3. 无需手动申请，赔付进展可在“理赔中心”实时查看。\n"
-        "全程只有材料补充需要人工参与，其余由 AI 完成。"
-    )
+    dest = f"your flights to and from {trip['destination']}" if trip and trip.get("destination") else "your flight"
+    return ("Flight delay claims are fully automatic — a Beacon signature feature:\n"
+            f"1. After purchase, Beacon keeps tracking {dest};\n"
+            "2. The moment a delay meets the payout threshold, the claim is filed automatically and you're notified;\n"
+            "3. No forms from you — track progress in the Claims Center.\n"
+            "Only supplementary documents ever need a human; AI handles the rest.")
 
 
 def _claims_reply():
-    return (
-        "理赔分两种情况：\n"
-        "【自动理赔】航班延误险无需申请——平台自动识别、自动发起。\n"
-        "【辅助理赔】受伤或就医类事故，在“理赔中心”按 5 步操作：\n"
-        "1. 选择对应的保单；\n2. 上传医院诊断证明；\n3. 上传医疗费用发票；\n"
-        "4. 补充病历/检查报告（涉及交通事故另附事故证明）；\n5. 提交申请。\n"
-        "AI 会自动检查材料完整性、生成申请表并追踪进度；旅行结束后，平台还会主动提醒你可能遗漏的理赔权益。"
-    )
+    return ("Claims come in two flavours:\n"
+            "[Automatic] Flight delay claims need no filing — Beacon detects and files for you.\n"
+            "[Assisted] For injuries and medical care, the Claims Center walks you through 5 steps:\n"
+            "1. Select the policy;  2. Upload the hospital diagnosis;  3. Upload medical invoices;\n"
+            "4. Add medical records (and a traffic-accident report if applicable);  5. Submit.\n"
+            "AI checks your documents for completeness, fills the application and tracks progress. "
+            "After the trip ends, Beacon also proactively reminds you about benefits you might have missed.")
 
 
 def _exclusion_reply():
-    return (
-        "常见免责情形包括：专业竞赛、酒精影响、既往病症、承保范围外的高危活动（如无证驾驶、超出雪道等级）等。\n"
-        "每款产品的免责条款不同，具体以产品卡片的“免责条款”为准。\n"
-        "购买前建议把高风险活动告诉我，我帮你确认这些活动是否在承保范围内。"
-    )
+    return ("Common exclusions include: professional competitions, influence of alcohol, pre-existing "
+            "conditions, and high-risk activities outside the covered scope (e.g. unlicensed driving, "
+            "off-piste runs beyond graded slopes).\n"
+            "Every product differs — check the exclusions on each product card.\n"
+            "Tell me your planned activities and I'll check whether they're covered.")
 
 
 def _compare_reply(text):
     insurance_type = _find_type_in(text)
     if not insurance_type:
-        return (
-            "你想对比哪一类保险？目前平台在售的有：航班延误险、航空意外险、综合意外险、"
-            "旅行医疗险、滑雪专项险、水上运动险、户外运动险等。\n"
-            "例如可以问我：“三家公司的滑雪险哪个好？”"
-        )
+        return ("Which category would you like to compare? In-catalog types include: Flight Delay, "
+                "Aviation Accident, General Accident, Travel Medical, Ski, Water Sports and Outdoor "
+                "Sports insurance.\n"
+                "For example: 'Which ski insurance is best?'")
     lines = _product_lines(_b_products(insurance_type))
     if not lines:
-        return (
-            f"《{insurance_type}》的产品由队友 B 的产品库提供，当前暂未接入或暂无该类产品。\n"
-            "你可以稍后再问，或先到保险组合页查看在售产品。"
-        )
-    return (
-        f"为你对比平台在售的《{insurance_type}》：\n" + "\n".join(lines) + "\n"
-        "选择建议：预算优先保高风险场景（保额优先），低风险场景选基础档即可。具体保障以保险合同条款为准。"
-    )
+        return (f"Products under '{insurance_type}' are provided by B's catalog, which isn't connected yet.\n"
+                "Try again later, or browse the Portfolio page in the meantime.")
+    return (f"Comparing '{insurance_type}' products currently on sale:\n" + "\n".join(lines) + "\n"
+            "Rule of thumb: spend on high-risk scenarios first (sum insured matters most there); "
+            "base tiers are fine for low-risk ones. Coverage is always as defined in the policy terms.")
 
 
 def _activity_reply(text):
-    activity = next((a for a in ACTIVITY_SPECIALTY if a in text), None)
+    activity = next((a for a in ACTIVITY_SPECIALTY if a.lower() in text), None)
     if not activity:
-        return (
-            "综合意外险承保日常意外伤害（跌倒、碰撞等），但通常把高风险运动列为免责。\n"
-            "如果行程里有滑雪、潜水、登山这类活动，需要对应专项保险才承保。\n"
-            "告诉我你的具体活动，我帮你确认能否承保。"
-        )
+        return ("General accident insurance covers everyday accidents (falls, collisions) but usually "
+                "excludes high-risk sports.\n"
+                "If your trip involves skiing, diving, mountain climbing and the like, you need the "
+                "matching specialty cover.\n"
+                "Tell me your specific activity and I'll confirm whether it's covered.")
     insurance_type, nature = ACTIVITY_SPECIALTY[activity]
     lines = _product_lines(_b_products(insurance_type))
-    if lines:
-        body = f"平台在售的《{insurance_type}》：\n" + "\n".join(lines) + "\n"
-    else:
-        body = f"这类保障对应《{insurance_type}》，在售产品可在保险组合页查看。\n"
-    return (
-        f"普通意外险通常不承保{activity}这类{nature}，需要明确把{activity}列入保障范围的产品。\n"
-        + body
-        + "注意：正规场所、非竞赛性质通常是这类保障的前提，具体以保险合同条款为准。"
-    )
+    body = (f"'{insurance_type}' products on sale:\n" + "\n".join(lines) + "\n") if lines else \
+           f"The matching category is '{insurance_type}' — browse live products on the Portfolio page.\n"
+    return (f"General accident insurance normally does not cover {activity}, a {nature} — "
+            "you need a product that explicitly lists it.\n"
+            + body
+            + "Note: licensed venues and non-competitive participation are typical preconditions; "
+              "the policy wording always prevails.")
 
 
 def _recommend_reply(trip):
     if not trip:
-        return (
-            "我还没有你的行程信息。请先创建旅行计划（出发地、目的地、日期、出行方式和活动），\n"
-            "我会自动分析风险并生成一份保险需求清单，再帮你逐项讲解。"
-        )
+        return ("I don't have your trip details yet. Create a trip plan first (origin, destination, "
+                "dates, transport and activities),\nand I'll analyze the risks and walk you through "
+                "the coverage you need.")
     assessment = analyze_trip(trip)
     detail = "\n".join(
-        f"· [{r['level']}] {r['risk']} → 建议《{r['insurance_type']}》：{r['reason']}"
+        f"- [{r['level']}] {r['risk']} -> {r['insurance_type']}: {r['reason']}"
         for r in assessment["risks"]
     )
-    route = f"{trip.get('departure', '')} → {trip.get('destination', '')}（{trip.get('duration', 0)} 天）"
-    reply = f"根据你的{route}行程，建议配置以下 {len(assessment['needs'])} 类保障：\n{detail}\n"
+    route = f"{trip.get('departure', '')} to {trip.get('destination', '')} ({trip.get('duration', 0)} days)"
+    reply = (f"For your trip ({route}), I recommend {len(assessment['needs'])} coverage categories:\n"
+             f"{detail}\n")
     budget = float(trip.get("budget") or 0)
     if budget > 0:
-        reply += f"预算 ¥{_fmt_money(budget)} 内可在保险组合页自由调整档位，高风险项优先保足保额。"
+        reply += (f"Within your CNY {_fmt_money(budget)} budget, adjust tiers freely on the Portfolio page — "
+                  "secure high-risk items first.")
     else:
-        reply += "可在保险组合页对比各公司产品并自由调整档位。"
+        reply += "Compare products from each insurer and adjust tiers freely on the Portfolio page."
     return reply
 
 
 def _price_reply(trip):
     budget = float((trip or {}).get("budget") or 0)
-    base = (
-        "各类型产品价格在保险组合页实时显示，选择时总价自动计算。\n"
-        "一般原则：高风险活动（滑雪、潜水等）的专项险优先配足，低风险场景选基础档即可，"
-        "核心组合通常 ¥100 左右就能配齐。"
-    )
+    base = ("Prices for each category update live on the Portfolio page as you pick products.\n"
+            "Rule of thumb: max out cover for high-risk activities (skiing, diving), keep base tiers "
+            "for low-risk scenarios — a core portfolio typically lands around CNY 100.")
     if budget > 0:
-        return f"你的保险预算为 ¥{_fmt_money(budget)}。\n" + base
+        return f"Your insurance budget is CNY {_fmt_money(budget)}.\n" + base
     return base
 
 
 def _effective_reply(trip):
     if trip and trip.get("start_date"):
-        return (
-            f"保单在出发日期（{trip['start_date']}）生效，保障至返程日期（{trip['end_date']}）结束。\n"
-            "购买成功后即可在“我的保单”查看电子保单。"
-        )
-    return "保单在你行程的出发日期生效、返程日期结束。购买成功后在“我的保单”查看电子保单。"
+        return (f"Policies take effect on your departure date ({trip['start_date']}) and run until "
+                f"your return date ({trip['end_date']}).\n"
+                "Electronic policies appear under My Policies right after purchase.")
+    return ("Policies run from your departure date to your return date. "
+            "Electronic policies appear under My Policies right after purchase.")
 
 
 def _medical_reply():
-    return (
-        "旅行期间的突发疾病、意外医疗费用由《旅行医疗险》覆盖，异地就医的挂号、住院费用都能报销。\n"
-        "如果还计划滑雪、登山等活动，运动产生的意外医疗需要专项险，普通医疗险不包含运动伤害。\n"
-        "理赔时上传诊断证明、发票和病历即可，AI 会帮你检查材料完整性。"
-    )
+    return ("Sudden illness and accident medical bills during the trip are covered by Travel Medical "
+            "Insurance — outpatient and inpatient care away from home included.\n"
+            "For sports like skiing or mountain climbing, sports-related injuries need specialty cover; "
+            "medical insurance alone doesn't include them.\n"
+            "For claims, upload the diagnosis certificate, invoices and medical records — AI checks "
+            "completeness for you.")
 
 
 def _fallback_reply():
-    return (
-        "这个问题我还在学习中 😊 目前我最擅长解答：\n"
-        "· 保险条款（“滑雪摔伤普通意外险能赔吗？”）\n"
-        "· 产品对比（“哪家公司的滑雪险好？”）\n"
-        "· 理赔流程（“延误了怎么理赔？”）\n"
-        "换个方式试试，或告诉我你的旅行计划。"
-    )
+    return ("I'm still learning about that one. What I'm best at:\n"
+            "- Policy wording ('Will general accident insurance pay for a ski fall?')\n"
+            "- Product comparisons ('Which ski insurance is best?')\n"
+            "- Claims ('How does a delay claim work?')\n"
+            "Try rephrasing, or tell me about your trip.")
 
 
-# 意图规则表：按优先级排列，第一条命中生效。
-# 顺序即防截胡逻辑：延误理赔 → 通用理赔；产品对比 → 条款解释；推荐 → 活动条款。
+# Intent rules, ordered by priority — first hit wins. Order encodes anti-hijack
+# logic: delay-claims before generic claims; compare before wording; recommend
+# before activity wording.
 QA_RULES = [
-    (["你好", "您好", "嗨", "hi", "hello", "在吗"], None, lambda q, trip: _greet_reply()),
-    (["延误", "取消"], ["理赔", "赔付", "申请"], lambda q, trip: _delay_claim_reply(trip)),
-    (["理赔", "怎么申请", "赔付流程", "报销"], None, lambda q, trip: _claims_reply()),
-    (["免责", "不赔", "除外"], None, lambda q, trip: _exclusion_reply()),
-    (["对比", "哪个好", "哪家", "区别", "比较好", "推荐产品"], None, lambda q, trip: _compare_reply(q)),
-    (["推荐", "需要买", "需要什么", "该买", "要买", "买什么保险", "配置什么"], None,
-     lambda q, trip: _recommend_reply(trip)),
-    (list(ACTIVITY_SPECIALTY) + ["综合意外险", "普通意外险"],
-     ["赔", "承保", "保障", "条款", "范围", "覆盖", "保吗", "保什么"],
+    (["hi", "hello", "hey", "你好"], None, lambda q, trip: _greet_reply()),
+    (["delay", "cancelled", "canceled", "延误", "取消"], ["claim", "payout", "file", "理赔"],
+     lambda q, trip: _delay_claim_reply(trip)),
+    (["claim", "claims process", "documents", "reimburse", "理赔"], None, lambda q, trip: _claims_reply()),
+    (["exclusion", "not covered", "excluded", "免责"], None, lambda q, trip: _exclusion_reply()),
+    (["compare", "which is better", "best", "difference", "vs", "对比"], None, lambda q, trip: _compare_reply(q)),
+    (["recommend", "need to buy", "what do i need", "should i buy", "what insurance", "推荐"],
+     None, lambda q, trip: _recommend_reply(trip)),
+    ([a.lower() for a in ACTIVITY_SPECIALTY] + ["general accident", "travel medical"],
+     ["cover", "cover me", "pay", "payout", "wording", "terms", "included", "赔", "保障"],
      lambda q, trip: _activity_reply(q)),
-    (["多少钱", "价格", "保费", "贵不贵", "超预算", "预算够"], None, lambda q, trip: _price_reply(trip)),
-    (["生效", "什么时候开始", "保障期", "有效期", "保单"], None, lambda q, trip: _effective_reply(trip)),
-    (["生病", "感冒", "发烧", "住院", "医院", "医疗"], None, lambda q, trip: _medical_reply()),
+    (["how much", "price", "premium", "expensive", "budget", "多少钱"], None, lambda q, trip: _price_reply(trip)),
+    (["effective", "when does", "coverage period", "valid", "policy start", "生效"],
+     None, lambda q, trip: _effective_reply(trip)),
+    (["sick", "ill", "fever", "hospital", "medical", "生病"], None, lambda q, trip: _medical_reply()),
 ]
 
 
 def chat(question, trip_info=None):
-    """AI 顾问聊天入口：question + 当前旅行计划（可为 None）→ 可展示的中文回复。
+    """AI advisor chat entry: question + current trip (optional) -> user-facing reply.
 
-    回复不承诺赔付、不夸大风险；涉及条款结论时提示以保险合同为准。
+    Replies never promise payouts or exaggerate risk; wording conclusions
+    always defer to the insurance contract.
     """
     q = (question or "").strip().lower()
     if not q:
