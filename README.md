@@ -55,30 +55,15 @@ scripts/smokeTest.ts          React 版引擎测试（参考）
 
 | 成员 | 模块 | 交付物 | 状态 |
 |---|---|---|---|
-| **A** | AI 风险识别 / 保险推荐 / AI 聊天顾问 | `team_a_service.py`（21 条风险规则 + 10 类顾问话术，单文件无依赖） | ✅ **已交付并实测接入**（侧边栏 A 两项 🟢） |
-| **B** | 保险产品数据库 / 匹配 / 组合 / 模拟购买 | `team_b_service.py`：`get_products` + `create_order` | 🚧 **唯一待办**，见下节 |
+| **A** | AI 风险识别 / 保险推荐 / AI 聊天顾问 | `team_a_service.py`（21 条风险规则 + 10 类顾问话术，单文件无依赖） | ✅ 已交付并实测接入 |
+| **B** | 保险产品数据库 / 匹配 / 组合 / 模拟购买 | `team_b_service.py`（13 款产品覆盖 9 类 + `get_products` / `create_order`，含保额档位 `coverage_options`） | ✅ 已交付并实测接入（2026-12-11） |
 | **C** | 五页面 UI / 适配层 / 理赔 Demo / 主动提醒 / 整合 | `app.py` + `services/` | ✅ 已交付（A 代解包入库，署名 C） |
 
 侧边栏"模块连接状态"实时显示四项接口：文件放对位置就变 🟢，删掉就回落演示数据。
 
-## 4. B 的对接指南（当前唯一待办模块）
+## 4. B 模块（✅ 已交付）
 
-交付一个 `team_b_service.py` 放到 `app.py` 同级目录，含两个函数（模板和字段表见 C 的对接指南 docx）：
-
-```python
-def get_products(required_types=None) -> list[dict]:   # 全部产品，或按保险类型筛选
-def create_order(selected_products, trip_info) -> dict  # 模拟订单 + 保单
-```
-
-**三条实测过的硬规则：**
-
-1. ★ **身故保额字段必须叫 `death_coverage`**——C 的归一化层不认 React 契约的 `accident_coverage`，用错字段数据会静默丢失（医疗保额 `medical_coverage` 两边同名，安全）。
-2. **产品的 `type` 必须与保险类型词汇表完全一致**（见第 5 节）——A 的推荐靠它打 ⭐ 标记，B 打错字产品就不显示推荐。
-3. `create_order` 必须返回字典，字段：`order_id`、`policy_id`、`status`、`total_price`、`start_date`、`end_date`、`products`。
-
-**产品库要求：约 15 款、覆盖 9 个保险类型**（A 对飞机行程会推出 4 类交通险，缺了 UI 就比不出东西）。可用起点：`services/demo_data.py`（C 的 9 款，字段格式现成）和 `src/data/products.json`（3 款）。价格梯度建议 基础/中端/高端 ≈ 15~20 / 30 / 45+ 元，让演示组合总价落在 100 元预算附近。
-
-可选增强：带 `coverage_options` 档位的产品 C 会自动渲染"可选保障额度"选择器。
+`team_b_service.py` 已入库：13 款产品覆盖全部 9 个保险类型，`get_products`（支持按类型筛选）/ `create_order`（含保额档位价格合并）符合接口契约，空组合校验与价格容错均正确。字段陷阱（`death_coverage`）已正确使用。README 保留施工图章节供参考，不再赘述。
 
 ## 5. 数据契约要点（三方对齐轴）
 
@@ -111,9 +96,11 @@ python -m unittest tests.test_app_smoke                           # 页面冒烟
 
 | 节点 | 内容 | 状态 |
 |---|---|---|
-| Day 1 晚 | 定栈（Streamlit）+ A 引擎接入 + C 前端入库 + **B 交付产品数据与订单接口** | A/C ✅，B 🚧 |
-| Day 2 | 全流程跑通（推荐→对比→组合→购买→保单→理赔→提醒）；AI 顾问话术打磨；演示数据准备 | |
+| Day 1 晚 | 定栈（Streamlit）+ A 引擎接入 + C 前端入库 + B 交付产品数据与订单接口 | ✅ **全部完成**（B 于 12-11 交付，四接口全绿） |
+| Day 2 | 全流程跑通（推荐→对比→组合→购买→保单→理赔→提醒）；AI 顾问话术打磨；演示数据准备 | 🚧 接口层已全通（实测：7 风险 → 13 款产品 → 订单 100 元整）；待 C 在 UI 里联调全流程 |
 | Day 3 | 只做整合、测试、排练，**不开发新功能**：完整 Demo + PPT + 按 docs/demo-script.md 彩排 | |
+
+**Day1 联调验收已达成**（2026-12-11 实测）：侧边栏四项接口 🟢；A 分析 7 项风险 → B 按需筛出 13 款产品 → 选档下单总价 100 元整（正好卡中预算）；AI 顾问引用 B 真实产品回答对比问题；23 项单元测试全绿。
 
 ## 9. 明确不做的事
 
