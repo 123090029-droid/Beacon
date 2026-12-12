@@ -673,8 +673,6 @@ def main():
         render_claims()
 
     st.divider()
-    st.caption("Beacon is a course prototype: products, policies and payouts are demonstration data "
-               "and do not constitute real insurance offers.")
 
 
 if __name__ == "__main__":
