@@ -21,7 +21,7 @@ st.set_page_config(
 BRAND = "🗼 Beacon"
 SLOGAN = "Explore Freely. Stay Protected."
 
-PAGES = ["Home", "AI Advisor", "Portfolio", "My Policies", "Claims"]
+PAGES = ["Home", "Create Trip Plan", "Portfolio", "My Policies", "Claims"]
 
 # Demo payout account suffix (fixed for the prototype demo experience)
 ACCOUNT_SUFFIX = "••4821"
@@ -202,7 +202,7 @@ def render_home():
         else:
             st.write("Create a trip plan and AI will turn it into a personalized insurance checklist.")
         st.button("Create / update trip plan →", type="primary",
-                  on_click=go, args=("AI Advisor",), use_container_width=True)
+                  on_click=go, args=("Create Trip Plan",), use_container_width=True)
     with right:
         st.subheader("What Beacon does")
         st.write("🧭 Smart Planning — AI reads your itinerary and plans coverage")
@@ -260,8 +260,103 @@ def show_analysis(result):
         st.write("**Coverage checklist:** " + ", ".join(result["needs"]))
 
 
+def _handle_suggestion(insurance_type):
+    """Apply an advisor suggestion in context.
+
+    On the Portfolio page the base product of that type is added to the
+    portfolio immediately (direct feedback — swap it right below). From any
+    other page we hop to the Portfolio with the category highlighted.
+    """
+    if st.session_state.page == "Portfolio":
+        try:
+            products = get_products()
+        except Exception:
+            products = []
+        prod = next((p for p in products if p["type"] == insurance_type), None)
+        if prod:
+            st.session_state[f"pick_{prod['id']}"] = True
+            st.session_state.last_added = f"{prod['name']} ({insurance_type})"
+        st.rerun()
+    st.session_state.pending_suggestions = sorted(
+        set(st.session_state.get("pending_suggestions", []) + [insurance_type]))
+    go("Portfolio")
+    st.rerun()
+
+
+def chat_panel():
+    """The persistent advisor chat — shared by the AI Advisor and Portfolio pages.
+
+    Contextual behavior: on the Portfolio page the suggestion quick-buttons
+    add products directly; elsewhere they navigate. Already-covered types are
+    filtered out of the quick-buttons.
+    """
+    st.subheader("Chat with your advisor")
+    try:
+        from llm_advisor import llm_available
+        if llm_available():
+            st.caption("🧠 LLM mode — open-ended questions welcome.")
+        else:
+            st.caption("🧭 Rule mode — add a GLM API key for free-form chat.")
+    except Exception:
+        pass
+    st.caption("Ask anything — what you need for the trip, how companies' products "
+               "differ, what a policy term means, or how claims work.")
+
+    # Types already in the portfolio shouldn't be re-offered
+    already_picked = set()
+    try:
+        for p in get_products():
+            if st.session_state.get(f"pick_{p['id']}", p["id"] in st.session_state.selected_ids):
+                already_picked.add(p["type"])
+    except Exception:
+        pass
+
+    last_added = st.session_state.pop("last_added", None)
+    if last_added:
+        st.success(f"Added **{last_added}** to your portfolio — base tier selected; "
+                   "swap it for another product below if you prefer.")
+
+    # Welcome bubble before any conversation; history renders as bubbles below.
+    # History entries are (role, text, suggested_types); older 2-tuples render too.
+    if not st.session_state.chat_history:
+        with st.chat_message("assistant", avatar="🗼"):
+            st.write("Hello! I'm Beacon, your travel insurance advisor 😊\n\n"
+                     "Ask me anything about insurance for your trip — coverage, policy wording, "
+                     "which products suit you, or how claims work.")
+
+    for idx, entry in enumerate(st.session_state.chat_history):
+        role, message = entry[0], entry[1]
+        suggested = entry[2] if len(entry) > 2 else []
+        suggested = [t for t in suggested if t not in already_picked]
+        with st.chat_message(role, avatar="🗼" if role == "assistant" else "🧭"):
+            st.write(message)
+            # Quick actions: agree with a recommendation in one click
+            if role == "assistant" and suggested:
+                st.caption("Suggested coverage you don't have yet:")
+                for t in suggested:
+                    if st.button(f"＋ Add {t}", key=f"sug_{idx}_{t}"):
+                        _handle_suggestion(t)
+
+    question = st.chat_input(
+        "Ask about coverage, terms or claims…",
+    )
+    if question and question.strip():
+        st.session_state.chat_history.append(("user", question.strip()))
+        try:
+            from team_a_service import chat_with_history
+            answer, suggested = chat_with_history(
+                question.strip(),
+                [(r, m) for r, m, *rest in st.session_state.chat_history[:-1]],
+                trip_info=st.session_state.trip,
+            )
+        except Exception:
+            answer, suggested = "The advisor couldn't respond just now.", []
+        st.session_state.chat_history.append(("assistant", answer, suggested))
+        st.rerun()
+
+
 def render_assistant():
-    page_title("AI TRAVEL ASSISTANT", "AI Advisor",
+    page_title("PLAN YOUR TRIP", "Create Trip Plan",
                "Plan your trip on the left — chat with your advisor on the right.")
 
     left, right = st.columns([1.05, 1])
@@ -323,56 +418,7 @@ def render_assistant():
 
     # ---------------- Right: chat advisor (ChatGPT-style) ----------------
     with right:
-        st.subheader("② Chat with your advisor")
-        try:
-            from llm_advisor import llm_available
-            if llm_available():
-                st.caption("🧠 LLM mode — open-ended questions welcome.")
-            else:
-                st.caption("🧭 Rule mode — add a GLM API key for free-form chat.")
-        except Exception:
-            pass
-        st.caption("Ask anything about coverage, wording or claims — e.g. *\"If I get hurt skiing, does general accident insurance pay?\"*")
-
-        # Welcome bubble before any conversation; history renders as bubbles below.
-        # History entries are (role, text, suggested_types); older 2-tuples render too.
-        if not st.session_state.chat_history:
-            with st.chat_message("assistant", avatar="🗼"):
-                st.write("Hello! I'm Beacon, your travel insurance advisor 😊\n\n"
-                         "Ask me anything about insurance for your trip — coverage, policy wording, "
-                         "which products suit you, or how claims work.")
-
-        for entry in st.session_state.chat_history:
-            role, message = entry[0], entry[1]
-            suggested = entry[2] if len(entry) > 2 else []
-            with st.chat_message(role, avatar="🗼" if role == "assistant" else "🧭"):
-                st.write(message)
-                # Quick actions: add a recommended category straight to the portfolio
-                if role == "assistant" and suggested:
-                    st.caption("Suggested coverage you don't have yet:")
-                    for t in suggested:
-                        if st.button(f"＋ Add {t} to my portfolio", key=f"sug_{id(entry)}_{t}"):
-                            st.session_state.pending_suggestions = list(
-                                set(st.session_state.get("pending_suggestions", []) + [t]))
-                            go("Portfolio")
-                            st.rerun()
-
-        question = st.chat_input(
-            "Ask about coverage, terms or claims…",
-        )
-        if question and question.strip():
-            st.session_state.chat_history.append(("user", question.strip()))
-            try:
-                from team_a_service import chat_with_history
-                answer, suggested = chat_with_history(
-                    question.strip(),
-                    [(r, m) for r, m, *rest in st.session_state.chat_history[:-1]],
-                    trip_info=st.session_state.trip,
-                )
-            except Exception:
-                answer, suggested = f"The advisor couldn't respond just now.", []
-            st.session_state.chat_history.append(("assistant", answer, suggested))
-            st.rerun()
+        chat_panel()
 
 
 def product_card(product, recommended):
@@ -416,7 +462,7 @@ def render_portfolio():
                "Compare products across insurers, pick your own mix, and tune coverage tiers.")
     if not st.session_state.trip:
         st.warning("Create a trip plan first — products shown here match your itinerary.")
-        st.button("Go to trip planning →", on_click=go, args=("AI Advisor",))
+        st.button("Go to trip planning →", on_click=go, args=("Create Trip Plan",))
         return
 
     trip = st.session_state.trip
@@ -466,59 +512,65 @@ def render_portfolio():
         and (not category or p["type"] in category)
     ]
 
-    st.subheader(f"Compare products ({len(visible)})")
-    comparison = [{
-        "Insurer": p["company"], "Product": p["name"], "Type": p["type"],
-        "Price": p["price"], "Medical": p["medical_coverage"],
-        "Death & disability": p["death_coverage"], "Deductible": p["deductible"],
-    } for p in visible]
-    st.dataframe(comparison, use_container_width=True, hide_index=True)
+    # Two-pane layout: shopping flow on the left, the advisor always at hand on the right.
+    shop_col, chat_col = st.columns([2.05, 1], gap="large")
 
-    st.subheader("Choose your products")
-    for product in visible:
-        product_card(product, recommended)
+    with shop_col:
+        st.subheader(f"Compare products ({len(visible)})")
+        comparison = [{
+            "Insurer": p["company"], "Product": p["name"], "Type": p["type"],
+            "Price": p["price"], "Medical": p["medical_coverage"],
+            "Death & disability": p["death_coverage"], "Deductible": p["deductible"],
+        } for p in visible]
+        st.dataframe(comparison, use_container_width=True, hide_index=True)
 
-    # Sum over every selected product so filtering never drops other categories.
-    chosen = selected_products(products)
-    st.session_state.selected_ids = [p["id"] for p in chosen]
-    total = sum(float(p["price"]) for p in chosen)
-    st.divider()
-    left, right = st.columns([2, 1])
-    with left:
+        st.subheader("Choose your products")
+        for product in visible:
+            product_card(product, recommended)
+
+        # Sum over every selected product so filtering never drops other categories.
+        chosen = selected_products(products)
+        st.session_state.selected_ids = [p["id"] for p in chosen]
+        total = sum(float(p["price"]) for p in chosen)
+        st.divider()
+
         st.subheader("My travel insurance portfolio")
         if chosen:
             for p in chosen:
                 st.write(f"• {p['name']} · {money(p['price'])}")
         else:
             st.caption("Nothing selected yet.")
-    with right:
-        st.metric("Products", len(chosen))
-        st.metric("Total", money(total))
-        st.caption(f"Budget: {money(trip['budget'])}")
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Products", len(chosen))
+        m2.metric("Total", money(total))
+        m3.metric("Budget", money(trip["budget"]))
         if total > trip["budget"]:
             st.warning("Over budget — consider a lower tier on low-risk items.")
         else:
             st.success("Within budget.")
 
-    if chosen:
-        with st.form("purchase_form"):
-            agree = st.checkbox("I have read the relevant terms and agree to the insurance portfolio above.")
-            buy = st.form_submit_button("Confirm portfolio & purchase", type="primary")
-        if buy:
-            if not agree:
-                st.warning("Please confirm you have read and agreed to the terms before purchasing.")
-            else:
-                try:
-                    order = create_order(chosen, trip)
-                    st.session_state.policies.insert(0, order)
-                    st.session_state.selected_ids = []
-                    st.session_state.clear_picks = True
-                    st.session_state.pending_suggestions = []
-                    st.success("Order placed — your policies are ready.")
-                    go("My Policies")
-                    st.rerun()
-                except Exception as exc:
-                    st.error(f"Checkout failed: {exc}")
+        if chosen:
+            with st.form("purchase_form"):
+                agree = st.checkbox("I have read the relevant terms and agree to the insurance portfolio above.")
+                buy = st.form_submit_button("Confirm portfolio & purchase", type="primary")
+            if buy:
+                if not agree:
+                    st.warning("Please confirm you have read and agreed to the terms before purchasing.")
+                else:
+                    try:
+                        order = create_order(chosen, trip)
+                        st.session_state.policies.insert(0, order)
+                        st.session_state.selected_ids = []
+                        st.session_state.clear_picks = True
+                        st.session_state.pending_suggestions = []
+                        st.success("Order placed — your policies are ready.")
+                        go("My Policies")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Checkout failed: {exc}")
+
+    with chat_col:
+        chat_panel()
 
 
 def render_policies():
@@ -701,7 +753,7 @@ def main():
     page = st.session_state.page
     if page == "Home":
         render_home()
-    elif page == "AI Advisor":
+    elif page == "Create Trip Plan":
         render_assistant()
     elif page == "Portfolio":
         render_portfolio()

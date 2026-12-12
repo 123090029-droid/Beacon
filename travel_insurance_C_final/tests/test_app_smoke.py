@@ -33,7 +33,7 @@ class AppSmokeTest(unittest.TestCase):
         assert len(cls.at.sidebar.radio) == 1, "侧边栏导航未渲染，应用可能没有执行 main()"
 
     def test_all_pages_navigate_without_error(self):
-        for page in ["Home", "AI Advisor", "Portfolio", "My Policies", "Claims"]:
+        for page in ["Home", "Create Trip Plan", "Portfolio", "My Policies", "Claims"]:
             with self.subTest(page=page):
                 self.at.sidebar.radio[0].set_value(page)
                 self.at.run()
