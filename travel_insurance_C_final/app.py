@@ -81,78 +81,79 @@ def page_title(eyebrow, title, subtitle):
 def add_style():
     st.markdown("""
     <style>
-    /* ============ Beacon palette ============
-       Navy remains the structural color (trust, finance); Beacon Yellow is
-       the accent color for ACTION components — the lighthouse beam:
-       primary buttons, AI highlights, brand glow, payout emphasis. */
+    /* ============ Beacon palette (team decision) ============
+       Yellow = the lighthouse beam: action & highlight components.
+       Purple = the tower: structural color (brand, hero, text emphasis).
+       Background: neutral light gray. No other hues on the page. */
     :root {
       --beacon-yellow: #F7B500;      /* primary accent — lighthouse beam */
-      --beacon-amber: #FFD34D;       /* light highlight — hovers, chips */
+      --beacon-amber: #FFD34D;       /* light highlight — hovers, slogan */
       --beacon-gold: #E09E00;        /* pressed / border tone */
-      --beacon-navy: #102E55;         /* structural primary */
-      --beacon-navy-2: #2675B5;       /* gradient partner */
+      --beacon-purple: #4B2E83;      /* structural primary */
+      --beacon-purple-deep: #3D1F73; /* darkest — hero, price, button text */
+      --beacon-purple-2: #7A4FBF;    /* gradient partner */
     }
-    .stApp {background:#F4F7FB;}
+    .stApp {background:#F5F6F8;}
     .block-container {max-width:1280px;padding-top:1.5rem;}
     section[data-testid="stSidebar"] {background:#FFFFFF;
       border-right:3px solid var(--beacon-yellow);}
-    div[data-testid="stMetric"] {background:#FFFFFF;border:1px solid #E5EBF3;
+    div[data-testid="stMetric"] {background:#FFFFFF;border:1px solid #E7E7EF;
       border-radius:14px;padding:12px 16px;}
 
-    /* Brand: the lighthouse itself — navy wordmark with a yellow beam dot */
-    .brand {font-size:1.35rem;font-weight:800;color:#102E55;letter-spacing:.4px;}
-    .brand-sub {color:#8A97A8;font-size:.72rem;letter-spacing:.24rem;}
+    /* Brand wordmark */
+    .brand {font-size:1.35rem;font-weight:800;color:var(--beacon-purple);letter-spacing:.4px;}
+    .brand-sub {color:#8A8A99;font-size:.72rem;letter-spacing:.24rem;}
 
-    /* Hero: navy base, yellow kicker + yellow underline glow for the slogan */
-    .hero {background:linear-gradient(115deg,#102E55,#2675B5);color:white;
+    /* Hero: purple base, yellow kicker + slogan, corner beam glow */
+    .hero {background:linear-gradient(115deg,#3D1F73,#7A4FBF);color:white;
       padding:30px 34px;border-radius:20px;margin-bottom:18px;
       box-shadow:0 6px 24px rgba(247,181,0,.25);overflow:hidden;position:relative;}
     .hero::after {content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;
       border-radius:50%;background:radial-gradient(circle,rgba(247,181,0,.35),transparent 70%);}
     .hero .kicker {color:var(--beacon-amber);font-size:.8rem;letter-spacing:.22rem;}
     .hero h1 {color:white;font-size:2.1rem;margin:.4rem 0 .2rem;}
-    .hero .slogan {color:#FFD34D;font-size:1.05rem;font-style:italic;margin:0 0 .8rem;
+    .hero .slogan {color:var(--beacon-amber);font-size:1.05rem;font-style:italic;margin:0 0 .8rem;
       font-weight:600;}
-    .hero p {color:#D7E5F4;font-size:.95rem;}
+    .hero p {color:#E6DCF7;font-size:.95rem;}
 
     .muted {color:#718096;font-size:.86rem;}
-    .price {font-size:1.45rem;font-weight:800;color:#174878;}
+    .price {font-size:1.45rem;font-weight:800;color:var(--beacon-purple-deep);}
 
-    /* Payout card keeps its success-green semantics, with a yellow ribbon */
-    .payout {background:linear-gradient(115deg,#0E5A2F,#1B8A4C);color:white;
+    /* Payout card: purple base with the yellow beam ribbon */
+    .payout {background:linear-gradient(115deg,#3D1F73,#5B34A8);color:white;
       border-radius:18px;padding:22px 26px;margin:10px 0;
       border-left:6px solid var(--beacon-yellow);}
-    .payout .label {color:#BFE8CE;font-size:.8rem;letter-spacing:.18rem;}
+    .payout .label {color:#CDB8F0;font-size:.8rem;letter-spacing:.18rem;}
     .payout .amount {color:var(--beacon-amber);font-size:1.9rem;font-weight:800;margin:.35rem 0;}
-    .payout p {color:#E3F5E9;font-size:.92rem;margin:.15rem 0;}
+    .payout p {color:#E4DAF6;font-size:.92rem;margin:.15rem 0;}
 
-    /* ---- Streamlit component overrides: yellow = interactive/important ---- */
-    /* Primary buttons — the main CTA color */
+    /* ---- Streamlit component overrides ---- */
+    /* Primary buttons — yellow with deep purple text */
     .stButton > button[kind="primary"] {
-      background-color: var(--beacon-yellow); color: #102E55;
+      background-color: var(--beacon-yellow); color: var(--beacon-purple-deep);
       border:1px solid var(--beacon-gold); font-weight:700; border-radius:10px;}
     .stButton > button[kind="primary"]:hover {
       background-color: var(--beacon-amber); border-color: var(--beacon-yellow);}
-    /* Focus ring in beacon yellow */
     .stButton > button[kind="primary"]:focus {
       box-shadow: 0 0 0 3px rgba(247,181,0,.35); border-color: var(--beacon-gold);}
 
-    /* Checkboxes used for consent & product selection */
     .stCheckbox > label {font-weight:600;}
-    .stCheckbox .square-checked, .stCheckbox input:checked ~ * {
-      background-color: var(--beacon-yellow) !important;}
 
-    /* Tabs — active tab carries the yellow underline */
+    /* Tabs — active tab: purple text + yellow underline */
     .stTabs [data-baseweb="tab"] {font-weight:600;}
     .stTabs [data-baseweb="tab-highlight"] {background-color: var(--beacon-yellow);}
-    .stTabs [aria-selected="true"] {color:#102E55;}
+    .stTabs [aria-selected="true"] {color:var(--beacon-purple);}
 
-    /* AI highlight strips (st.info) — advisory content gets a yellow note */
-    div[data-testid="stNotificationContent"] {border-left:4px solid var(--beacon-yellow);}
+    /* Notifications (info/success/warning/error) unified into the palette:
+       soft yellow panel, deep purple text, yellow beam on the left */
+    div[data-testid="stNotificationContent"] {
+      background-color:#FFF8E1 !important;
+      color:var(--beacon-purple-deep) !important;
+      border-left:4px solid var(--beacon-yellow);}
 
-    /* Sidebar nav radio — active item highlighted */
+    /* Sidebar nav radio — active item */
     section[data-testid="stSidebar"] .stRadio > div[role="radiogroup"] > label[data-checked="true"] {
-      color:#102E55;font-weight:700;}
+      color:var(--beacon-purple);font-weight:700;}
     </style>
     """, unsafe_allow_html=True)
 
@@ -335,7 +336,7 @@ def render_assistant():
 
         # Render chat history as bubbles
         for role, message in st.session_state.chat_history:
-            with st.chat_message(role):
+            with st.chat_message(role, avatar="🗼" if role == "assistant" else "🧭"):
                 st.write(message)
 
         question = st.chat_input(

@@ -1,0 +1,9 @@
+# Beacon theme — yellow accent (lighthouse) + purple structure on light gray.
+# Read by Streamlit at startup: controls radio dots, checkbox checks, input
+# focus rings, selection highlights across ALL built-in widgets.
+[theme]
+base = "light"
+primaryColor = "#F7B500"              # Beacon Yellow — all accent states
+backgroundColor = "#F5F6F8"           # app background: neutral light gray
+secondaryBackgroundColor = "#FFFFFF"  # sidebar and cards
+textColor = "#26272B"
