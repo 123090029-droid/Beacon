@@ -35,6 +35,37 @@ DEFAULT_TIMEOUT_SEC = 12
 
 _API_KEY_VARS = ("ZHIPUAI_API_KEY", "GLM_API_KEY", "OPENAI_COMPATIBLE_API_KEY")
 
+_dotenv_loaded = False
+
+
+def _load_dotenv():
+    """Load .env next to this file if present (gitignored — presenter's machine only).
+
+    Real environment variables take precedence, so an exported key always wins.
+    BEACON_DISABLE_LLM=1 skips both the .env load and the LLM path entirely
+    (used by tests to exercise the rule engine, and for offline demos).
+    """
+    global _dotenv_loaded
+    if _dotenv_loaded:
+        return
+    _dotenv_loaded = True
+    if os.environ.get("BEACON_DISABLE_LLM", "").strip() == "1":
+        return
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                key = key.strip()
+                value = value.strip().strip('"').strip("'")
+                if key and key not in os.environ:
+                    os.environ[key] = value
+    except OSError:
+        pass  # no .env -> fine, rules-only mode
+
 SYSTEM_PROMPT = """You are the AI insurance advisor inside Beacon, an AI-powered travel insurance platform.
 
 Your job: answer travelers' questions about travel insurance — coverage, policy wording, product comparison and claims. You may also chat naturally about their trip and give insurance-relevant suggestions.
@@ -48,6 +79,9 @@ Hard rules you must never break:
 
 
 def _get_api_key():
+    _load_dotenv()
+    if os.environ.get("BEACON_DISABLE_LLM", "").strip() == "1":
+        return None
     for var in _API_KEY_VARS:
         value = os.environ.get(var, "").strip()
         if value:

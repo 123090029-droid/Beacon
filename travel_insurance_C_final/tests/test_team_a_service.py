@@ -10,6 +10,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# The rule engine and its scripts are what this suite verifies; the LLM path
+# has its own live verification. Force rules-only for deterministic tests.
+os.environ["BEACON_DISABLE_LLM"] = "1"
+
 from team_a_service import analyze_trip, chat  # noqa: E402
 
 
