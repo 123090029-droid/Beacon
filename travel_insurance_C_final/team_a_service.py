@@ -108,7 +108,7 @@ def _fmt_money(value):
 
 
 # ---------------------------------------------------------------------------
-# Risk rule base (21 rules; mirrors src/engine/riskRules.ts)
+# Risk rule base (21 structured rules)
 # level: "Low" = rare or manageable; "Medium" = common or skill-dependent;
 #        "High" = high speed / altitude / underwater / extreme sport
 # ---------------------------------------------------------------------------

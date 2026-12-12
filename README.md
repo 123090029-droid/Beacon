@@ -76,8 +76,6 @@ travel_insurance_C_final/        # the product
 ├── services/adapters.py        # module integration + field normalization
 ├── services/claims.py          # claim records
 └── tests/                       # unit tests + page smoke test
-docs/                            # product overview (PDF)
-src/                             # earlier React prototype, kept for reference
 ```
 
 ## Running the tests
@@ -92,3 +90,98 @@ python -m unittest tests.test_team_a_service tests.test_adapters tests.test_app_
 ## Notes
 
 Products, policies and payouts in Beacon are demonstration data. Claim amounts, coverage tiers and account references are part of the product experience; they do not constitute real insurance offers.
+
+---
+
+# Beacon · AI 驱动的智能旅行保险平台（中文版）
+
+**Explore Freely. Stay Protected. · 畅意探索，安心随行。**
+
+Beacon 让保险围绕你的旅程规划，而不是让你为旅程去研究保险。只需告诉它你要去哪、要做什么：AI 自动分析沿途风险、推荐真正需要的保障，整合多家保险公司的产品供你自由组合，并对可验证的理赔自动完成赔付。
+
+- 🧭 **Smart Planning 智能规划** —— AI 读懂你的行程，把它变成一张风险地图和保障清单
+- 🛡️ **Smart Matching 智能匹配** —— 一个目录看遍各家保险公司，价格、保额、免责条款并排对比
+- 🧩 **Flexible Portfolio 自由组合** —— 自己挑选、替换、调整产品档位，总价随预算实时更新
+- 🧾 **Smart Claims 智能理赔** —— 航班延误/取消自动核赔支付，其他事故有 AI 材料清单引导
+- 🔔 **Proactive Protection 主动保障** —— 旅程结束后，Beacon 主动提醒你可能遗忘的理赔权益
+
+---
+
+## 快速开始
+
+需要 Python 3.10 及以上版本。
+
+```bash
+cd travel_insurance_C_final
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+打开终端显示的 Local URL（通常是 `http://localhost:8501`）。全部功能本地运行，无需数据库、无需外部服务。
+
+### 可选：开启 LLM 智能顾问
+
+内置顾问开箱即答——保险保障、条款解读、产品对比、理赔咨询（规则引擎驱动）。如需完全自由的对话能力，配置一个智谱 GLM API Key：
+
+```bash
+cp .env.example .env   # 然后把你的 key 填进 ZHIPUAI_API_KEY=
+```
+
+Key 生效时聊天面板显示 🧠 **LLM mode**。没有 key、或演示中途断网，顾问会自动降级为 🧭 **Rule mode**——产品永远在线可用。
+
+## 五大页面
+
+| 页面 | 在这里做什么 |
+|---|---|
+| **Home 首页** | 产品概览、当前行程一览，以及"旅程结束检查理赔机会"的主动提醒入口 |
+| **Create Trip Plan 创建行程** | 左栏填写出发地、目的地、日期、交通方式和活动；右栏与 AI 顾问对话。提交即运行 AI 风险分析 |
+| **Portfolio 保险组合** | 对比各公司产品、选择保障档位、组建你的组合并结算——AI 顾问依然在侧 |
+| **My Policies 我的保单** | 所有保单集中管理：保单号、保费、保障期间、一键理赔 |
+| **Claims Center 理赔中心** | 航班延误/取消自动赔付；其他事故由 AI 材料完整性清单引导提交 |
+
+### 试一试演示场景
+
+1. 打开 **Create Trip Plan**——表单已预填旗舰场景：*深圳 → 哈尔滨，5 天，飞机往返，滑雪，预算 ¥100*。点击 **Analyze my trip →**。风险引擎会输出 7 个风险场景（航班、全程、雪场），每个都有等级、理由和建议的保险类型。
+2. 在右侧聊天框问：*"If I get hurt skiing, does general accident insurance pay?"*——或任何问题。当顾问推荐保障时，会出现 **＋ Add …** 快捷按钮；在此页点击会直接跳到对应产品。
+3. 打开 **Portfolio**。AI 建议的类型带 🗼 标记。逐类对比三家公司，调整保障档位，留意总价与预算的对比。问顾问 *"which ski insurance is best?"* 会得到实时对比——然后点 **＋ Add Ski Insurance**，看着它当场落入你的组合。
+4. 勾选 **"I have read the relevant terms and agree to the insurance portfolio above."**，点击 **Confirm portfolio & purchase**。保单随即出现在 **My Policies**。
+5. 打开 **Claims → Flight disruption (automatic)**。输入航班 *ZH9615*、状态 *Delayed*、时长 185 分钟。Beacon 核验保单是否承保、是否达到 2 小时赔付阈值——然后渲染入账卡：*Claim approved. CNY 300 has been credited to your account ending in ••4821.*
+6. 回到 **Home**，点击 **Check my trip for claim opportunities**，体验旅程结束后的主动理赔提醒。
+
+## AI 是怎么工作的
+
+双引擎，一个顾问：
+
+- **风险引擎（确定性规则）**。21 条结构化规则把交通方式和旅行活动映射为风险场景与保险类型，每条都附普通人能读懂的理由和风险等级。推荐结果天然可解释——没有黑箱，也绝不夸大风险：城市观光永远不会触发运动专项险，高铁出行会明确告诉你不需要航班险。
+- **LLM 顾问（自由对话）**。配置 key 后，旅行者的问题由 GLM 回答，回答时注入实时产品目录与当前风险评估作为接地数据——它引用的是真实产品、真实价格、真实免责条款，永不承诺赔付，一切以保险合同条款为准。它建议的保险类型必须先通过产品目录词汇校验，才能出现在界面上。
+
+## 理赔，本该如此
+
+- **自动理赔**：航班延误/取消按保单条款当场核赔（是否承保 + 延误阈值 + 赔付档位）。通过的理赔立即渲染入账到账户的赔付卡。
+- **辅助理赔**：受伤、就医类事故，理赔中心引导五步操作，提交前先检查材料清单完整性，并持续同步理赔状态。
+
+## 仓库结构
+
+```
+travel_insurance_C_final/        # 产品本体
+├── app.py                       # 五页面应用
+├── team_a_service.py            # 风险引擎 + 规则版顾问
+├── team_b_service.py            # 产品目录 + 结算
+├── llm_advisor.py               # 可选 LLM 层（GLM），规则兜底
+├── services/adapters.py        # 模块集成 + 字段归一化
+├── services/claims.py          # 理赔记录
+└── tests/                       # 单元测试 + 页面冒烟测试
+```
+
+## 运行测试
+
+```bash
+cd travel_insurance_C_final
+python -m unittest tests.test_team_a_service tests.test_adapters tests.test_app_smoke
+```
+
+27 项测试覆盖风险规则、顾问降级（LLM 永远不会弄坏演示）、目录匹配、结算与页面渲染。
+
+## 说明
+
+Beacon 中的产品、保单与赔付均为演示数据。赔付金额、保障档位与账户信息属于产品体验的一部分，不构成真实的保险要约。
