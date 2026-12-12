@@ -166,7 +166,7 @@ def add_style():
       opacity:.16;transform:rotate(8deg);}
     .hero .kicker {color:var(--beacon-amber);font-size:.78rem;letter-spacing:.24rem;font-weight:600;}
     .hero h1 {color:white;font-size:2.15rem;margin:.5rem 0 .25rem;font-weight:800;letter-spacing:-.01em;}
-    .hero .slogan {color:var(--beacon-amber);font-size:1.08rem;font-style:italic;margin:0 0 .9rem;font-weight:600;}
+    .hero .slogan {color:#FFFFFF;font-size:1.08rem;font-style:italic;margin:0 0 .9rem;font-weight:600;}
     .hero p {color:#E6DCF7;font-size:.95rem;}
 
     .muted {color:var(--beacon-muted);font-size:.86rem;}
@@ -193,7 +193,7 @@ def add_style():
     .payout::after {content:"✓";position:absolute;right:22px;top:14px;font-size:3.6rem;
       color:var(--beacon-yellow);opacity:.28;font-weight:800;}
     .payout .label {color:#CDB8F0;font-size:.78rem;letter-spacing:.2rem;font-weight:600;}
-    .payout .amount {color:var(--beacon-amber);font-size:2rem;font-weight:800;margin:.4rem 0;
+    .payout .amount {color:#FFFFFF;font-size:2rem;font-weight:800;margin:.4rem 0;
       letter-spacing:-.01em;}
     .payout p {color:#E4DAF6;font-size:.92rem;margin:.18rem 0;}
 
