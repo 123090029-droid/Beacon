@@ -81,75 +81,181 @@ def page_title(eyebrow, title, subtitle):
 def add_style():
     st.markdown("""
     <style>
-    /* ============ Beacon palette (team decision) ============
-       Yellow = the lighthouse beam: action & highlight components.
-       Purple = the tower: structural color (brand, hero, text emphasis).
-       Background: neutral light gray. No other hues on the page. */
+    /* ================= Beacon visual system =================
+       Palette discipline: Beacon Yellow (action) + Beacon Purple (structure)
+       + neutral light-gray base. The lighthouse metaphor: yellow guides,
+       purple is the tower. Typography, depth and motion carry the polish. */
     :root {
-      --beacon-yellow: #F7B500;      /* primary accent — lighthouse beam */
-      --beacon-amber: #FFD34D;       /* light highlight — hovers, slogan */
-      --beacon-gold: #E09E00;        /* pressed / border tone */
-      --beacon-purple: #4B2E83;      /* structural primary */
-      --beacon-purple-deep: #3D1F73; /* darkest — hero, price, button text */
-      --beacon-purple-2: #7A4FBF;    /* gradient partner */
+      --beacon-yellow: #F7B500;
+      --beacon-amber: #FFD34D;
+      --beacon-gold: #E09E00;
+      --beacon-purple: #4B2E83;
+      --beacon-purple-deep: #3D1F73;
+      --beacon-purple-2: #7A4FBF;
+      --beacon-ink: #26272B;         /* body text */
+      --beacon-muted: #6E7380;
+      --beacon-line: #E8E6F0;        /* hairlines on light gray */
+      --beacon-card: #FFFFFF;
+      --beacon-bg: #F5F6F8;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 1px 2px rgba(61,31,115,.05), 0 4px 14px rgba(61,31,115,.07);
+      --shadow-pop: 0 6px 22px rgba(61,31,115,.14);
     }
-    .stApp {background:#F5F6F8;}
-    .block-container {max-width:1280px;padding-top:1.5rem;}
+
+    /* ---------- Base ---------- */
+    .stApp {background:var(--beacon-bg);}
+    .block-container {max-width:1280px;padding-top:1.6rem;padding-bottom:2.4rem;}
+    h1 {color:var(--beacon-purple-deep) !important;font-weight:800;letter-spacing:-.01em;}
+    h2 {color:var(--beacon-purple-deep) !important;font-weight:700;letter-spacing:-.01em;}
+    p, li, span {color:var(--beacon-ink);}
+    ::selection {background:var(--beacon-amber);color:var(--beacon-purple-deep);}
+
+    /* Slender branded scrollbar */
+    ::-webkit-scrollbar {width:10px;height:10px;}
+    ::-webkit-scrollbar-thumb {background:#D9D4E8;border-radius:8px;border:2px solid var(--beacon-bg);}
+    ::-webkit-scrollbar-thumb:hover {background:var(--beacon-purple-2);}
+    ::-webkit-scrollbar-track {background:transparent;}
+
+    /* ---------- Sidebar ---------- */
     section[data-testid="stSidebar"] {background:#FFFFFF;
-      border-right:3px solid var(--beacon-yellow);}
-    div[data-testid="stMetric"] {background:#FFFFFF;border:1px solid #E7E7EF;
-      border-radius:14px;padding:12px 16px;}
-
-    /* Brand wordmark */
+      border-right:3px solid var(--beacon-yellow);
+      box-shadow:2px 0 18px rgba(61,31,115,.06);}
+    section[data-testid="stSidebar"] .block-container {padding-top:1.2rem;}
     .brand {font-size:1.35rem;font-weight:800;color:var(--beacon-purple);letter-spacing:.4px;}
-    .brand-sub {color:#8A8A99;font-size:.72rem;letter-spacing:.24rem;}
+    .brand-sub {color:#98939F;font-size:.68rem;letter-spacing:.24rem;margin-top:-2px;}
+    section[data-testid="stSidebar"] hr {border:none;border-top:1px solid var(--beacon-line);margin:.8rem 0;}
 
-    /* Hero: purple base, yellow kicker + slogan, corner beam glow */
-    .hero {background:linear-gradient(115deg,#3D1F73,#7A4FBF);color:white;
-      padding:30px 34px;border-radius:20px;margin-bottom:18px;
-      box-shadow:0 6px 24px rgba(247,181,0,.25);overflow:hidden;position:relative;}
-    .hero::after {content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;
-      border-radius:50%;background:radial-gradient(circle,rgba(247,181,0,.35),transparent 70%);}
-    .hero .kicker {color:var(--beacon-amber);font-size:.8rem;letter-spacing:.22rem;}
-    .hero h1 {color:white;font-size:2.1rem;margin:.4rem 0 .2rem;}
-    .hero .slogan {color:var(--beacon-amber);font-size:1.05rem;font-style:italic;margin:0 0 .8rem;
-      font-weight:600;}
+    /* Nav option rows: quiet hover, bold active */
+    section[data-testid="stSidebar"] label {padding:.45rem .6rem;border-radius:var(--radius-md);
+      transition:background .15s ease;}
+    section[data-testid="stSidebar"] label:hover {background:#F6F2FD;}
+    section[data-testid="stSidebar"] label[data-checked="true"] {background:#FDF3D7;}
+
+    /* ---------- Cards: bordered containers become floating cards ---------- */
+    [data-testid="stColumn"] [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] {;}
+    div[data-testid="stExpander"], .stMarkdown div[data-testid="stMarkdownContainer"] {;}
+    /* bordered containers (st.container(border=True)) — the risk & product cards */
+    [data-testid="stElementContainer"] > div > div[data-testid="stVerticalBlockBorderWrapper"],
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+      background:var(--beacon-card) !important;
+      border:1px solid var(--beacon-line) !important;
+      border-radius:var(--radius-lg) !important;
+      box-shadow:var(--shadow-card) !important;
+      padding:1rem 1.2rem !important;
+      transition:box-shadow .18s ease, transform .18s ease;}
+    div[data-testid="stVerticalBlockBorderWrapper"]:hover {
+      box-shadow:var(--shadow-pop) !important;transform:translateY(-2px);}
+
+    /* Metrics (Home overview) */
+    div[data-testid="stMetric"] {
+      background:var(--beacon-card);border:1px solid var(--beacon-line);
+      border-radius:var(--radius-md);padding:.9rem 1.1rem;
+      box-shadow:var(--shadow-card);}
+    div[data-testid="stMetric"] label {color:var(--beacon-muted);font-size:.78rem;
+      text-transform:uppercase;letter-spacing:.08em;}
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] {color:var(--beacon-purple-deep);font-weight:800;}
+
+    /* ---------- Hero (Home) ---------- */
+    .hero {background:linear-gradient(118deg,#3D1F73 0%,#5B34A8 55%,#7A4FBF 100%);color:white;
+      padding:34px 38px;border-radius:22px;margin-bottom:20px;position:relative;overflow:hidden;
+      box-shadow:0 10px 30px rgba(61,31,115,.28);}
+    .hero::before {content:"";position:absolute;left:-70px;bottom:-90px;width:260px;height:260px;
+      border-radius:50%;background:radial-gradient(circle,rgba(247,181,0,.32),transparent 68%);}
+    .hero::after {content:"🗼";position:absolute;right:30px;bottom:18px;font-size:5.2rem;
+      opacity:.16;transform:rotate(8deg);}
+    .hero .kicker {color:var(--beacon-amber);font-size:.78rem;letter-spacing:.24rem;font-weight:600;}
+    .hero h1 {color:white;font-size:2.15rem;margin:.5rem 0 .25rem;font-weight:800;letter-spacing:-.01em;}
+    .hero .slogan {color:var(--beacon-amber);font-size:1.08rem;font-style:italic;margin:0 0 .9rem;font-weight:600;}
     .hero p {color:#E6DCF7;font-size:.95rem;}
 
-    .muted {color:#718096;font-size:.86rem;}
-    .price {font-size:1.45rem;font-weight:800;color:var(--beacon-purple-deep);}
+    .muted {color:var(--beacon-muted);font-size:.86rem;}
 
-    /* Payout card: purple base with the yellow beam ribbon */
-    .payout {background:linear-gradient(115deg,#3D1F73,#5B34A8);color:white;
-      border-radius:18px;padding:22px 26px;margin:10px 0;
-      border-left:6px solid var(--beacon-yellow);}
-    .payout .label {color:#CDB8F0;font-size:.8rem;letter-spacing:.18rem;}
-    .payout .amount {color:var(--beacon-amber);font-size:1.9rem;font-weight:800;margin:.35rem 0;}
-    .payout p {color:#E4DAF6;font-size:.92rem;margin:.15rem 0;}
+    /* Price figures on product cards */
+    .price {font-size:1.5rem;font-weight:800;color:var(--beacon-purple-deep);
+      letter-spacing:-.01em;}
 
-    /* ---- Streamlit component overrides ---- */
-    /* Primary buttons — yellow with deep purple text */
+    /* ---------- Risk level pills & type badges (markdown-injected) ---------- */
+    .pill {display:inline-block;padding:.14rem .6rem;border-radius:999px;
+      font-size:.74rem;font-weight:700;letter-spacing:.03em;margin-right:.4rem;}
+    .pill-high {background:#FDE8C8;color:#8A5A00;border:1px solid #F2CE8C;}
+    .pill-medium {background:#FDF3D7;color:#6B4E00;border:1px solid #F5DE9E;}
+    .pill-low {background:#EFEAF9;color:#4B2E83;border:1px solid #D9CCEF;}
+    .badge-type {display:inline-block;background:#F1ECFA;color:var(--beacon-purple);
+      border:1px solid #DCD2F2;border-radius:8px;padding:.1rem .55rem;
+      font-size:.76rem;font-weight:600;margin-right:.45rem;}
+
+    /* ---------- Payout card (Claims) ---------- */
+    .payout {background:linear-gradient(118deg,#3D1F73,#5B34A8);color:white;
+      border-radius:var(--radius-lg);padding:26px 30px;margin:12px 0;position:relative;
+      overflow:hidden;border-left:6px solid var(--beacon-yellow);
+      box-shadow:0 10px 30px rgba(61,31,115,.28);}
+    .payout::after {content:"✓";position:absolute;right:22px;top:14px;font-size:3.6rem;
+      color:var(--beacon-yellow);opacity:.28;font-weight:800;}
+    .payout .label {color:#CDB8F0;font-size:.78rem;letter-spacing:.2rem;font-weight:600;}
+    .payout .amount {color:var(--beacon-amber);font-size:2rem;font-weight:800;margin:.4rem 0;
+      letter-spacing:-.01em;}
+    .payout p {color:#E4DAF6;font-size:.92rem;margin:.18rem 0;}
+
+    /* ---------- Buttons ---------- */
+    .stButton > button {border-radius:var(--radius-md);transition:all .16s ease;}
     .stButton > button[kind="primary"] {
-      background-color: var(--beacon-yellow); color: var(--beacon-purple-deep);
-      border:1px solid var(--beacon-gold); font-weight:700; border-radius:10px;}
+      background-color:var(--beacon-yellow);color:var(--beacon-purple-deep);
+      border:1px solid var(--beacon-gold);font-weight:700;
+      box-shadow:0 3px 10px rgba(247,181,0,.35);}
     .stButton > button[kind="primary"]:hover {
-      background-color: var(--beacon-amber); border-color: var(--beacon-yellow);}
+      background-color:var(--beacon-amber);border-color:var(--beacon-yellow);
+      box-shadow:0 5px 16px rgba(247,181,0,.45);transform:translateY(-1px);}
     .stButton > button[kind="primary"]:focus {
-      box-shadow: 0 0 0 3px rgba(247,181,0,.35); border-color: var(--beacon-gold);}
+      box-shadow:0 0 0 3px rgba(247,181,0,.35);border-color:var(--beacon-gold);}
+    .stButton > button[kind="secondary"]:hover {
+      border-color:var(--beacon-purple-2);color:var(--beacon-purple);}
 
-    .stCheckbox > label {font-weight:600;}
+    /* Form submit buttons inside st.form */
+    [data-testid="stForm"] .stButton > button[kind="primary"],
+    .stFormSubmitButton > button {border-radius:var(--radius-md);}
 
-    /* Tabs — active tab: purple text + yellow underline */
-    .stTabs [data-baseweb="tab"] {font-weight:600;}
-    .stTabs [data-baseweb="tab-highlight"] {background-color: var(--beacon-yellow);}
+    /* ---------- Chat ---------- */
+    [data-testid="stChatMessage"] {background:var(--beacon-card);
+      border:1px solid var(--beacon-line);border-radius:var(--radius-lg);
+      box-shadow:var(--shadow-card);animation:rise .22s ease;}
+    [data-testid="stChatMessageContent"] {color:var(--beacon-ink);}
+    [data-testid="stBottom"] {background:transparent;}
+    [data-testid="stChatInput"] textarea, .stChatInput textarea {
+      border-radius:14px !important;border:1.5px solid var(--beacon-line) !important;
+      background:#FFFFFF !important;}
+    [data-testid="stChatInput"] textarea:focus, .stChatInput textarea:focus {
+      border-color:var(--beacon-yellow) !important;
+      box-shadow:0 0 0 3px rgba(247,181,0,.28) !important;}
+    @keyframes rise {from {opacity:0;transform:translateY(6px);}to {opacity:1;transform:none;}}
+
+    /* ---------- Tabs (Claims) ---------- */
+    .stTabs [data-baseweb="tab"] {font-weight:600;border-radius:10px 10px 0 0;}
+    .stTabs [data-baseweb="tab-highlight"] {background-color:var(--beacon-yellow);height:3px;}
     .stTabs [aria-selected="true"] {color:var(--beacon-purple);}
+    .stTabs [data-baseweb="tab-list"] {border-bottom:1px solid var(--beacon-line);gap:.4rem;}
 
-    /* Notifications (info/success/warning/error) unified into the palette:
-       soft yellow panel, deep purple text, yellow beam on the left */
+    /* ---------- Dataframe (comparison table) ---------- */
+    [data-testid="stDataFrame"] {border:1px solid var(--beacon-line);
+      border-radius:var(--radius-md);overflow:hidden;box-shadow:var(--shadow-card);}
+    [data-testid="stDataFrame"] table {border-collapse:separate !important;}
+
+    /* ---------- Inputs & widgets ---------- */
+    .stTextInput input, .stNumberInput input, .stDateInput input {
+      border-radius:10px;border:1.5px solid var(--beacon-line);transition:border .15s ease;}
+    .stTextInput input:focus, .stNumberInput input:focus {
+      border-color:var(--beacon-yellow) !important;box-shadow:0 0 0 3px rgba(247,181,0,.25);}
+    .stCheckbox > label {font-weight:600;color:var(--beacon-ink);}
+    [data-testid="stCheckbox"] svg {color:var(--beacon-yellow);}
+
+    /* ---------- Notifications ---------- */
     div[data-testid="stNotificationContent"] {
       background-color:#FFF8E1 !important;
       color:var(--beacon-purple-deep) !important;
-      border-left:4px solid var(--beacon-yellow);}
+      border-left:4px solid var(--beacon-yellow);
+      border-radius:var(--radius-md) !important;border-top:1px solid #F5E6BC !important;
+      border-right:1px solid #F5E6BC !important;border-bottom:1px solid #F5E6BC !important;
+      box-shadow:var(--shadow-card);}
 
     /* Sidebar nav radio — active item */
     section[data-testid="stSidebar"] .stRadio > div[role="radiogroup"] > label[data-checked="true"] {
@@ -243,21 +349,35 @@ def render_home():
             st.success(st.session_state.reminder_message)
 
 
+def _level_pill(level):
+    """Colored risk-level pill (HTML), palette-compliant."""
+    key = {"High": "high", "Medium": "medium", "Low": "low"}.get(level, "medium")
+    return f'<span class="pill pill-{key}">{level}</span>'
+
+
 def show_analysis(result):
     st.subheader("Trip risk analysis")
-    st.info(f"Overall risk: {result['risk_level']}. {result['summary']}")
+    st.info(f"Overall risk: **{result['risk_level']}**. {result['summary']}")
     if not result["risks"]:
         st.warning("The risk engine returned no scenario details — check the module data.")
     for risk in result["risks"]:
         with st.container(border=True):
-            st.markdown(f"**{risk.get('scene', 'Scenario')}｜{risk.get('risk', 'Risk')}**")
-            st.caption(
-                f"Risk level: {risk.get('level', 'To assess')}　·　"
-                f"Suggested coverage: {risk.get('insurance_type', 'To match')}"
+            st.markdown(
+                f"{_level_pill(risk.get('level', 'Medium'))}"
+                f"**{risk.get('scene', 'Scenario')} · {risk.get('risk', 'Risk')}**",
+                unsafe_allow_html=True,
             )
-            st.write(risk.get("reason", "See the relevant policy terms."))
+            st.markdown(
+                f'<span class="badge-type">🗼 {risk.get("insurance_type", "To match")}</span>',
+                unsafe_allow_html=True,
+            )
+            st.caption(risk.get("reason", "See the relevant policy terms."))
     if result["needs"]:
-        st.write("**Coverage checklist:** " + ", ".join(result["needs"]))
+        st.markdown(
+            "**Coverage checklist:** "
+            + " ".join(f'<span class="badge-type">{t}</span>' for t in result["needs"]),
+            unsafe_allow_html=True,
+        )
 
 
 def _handle_suggestion(insurance_type):
@@ -424,10 +544,16 @@ def render_assistant():
 def product_card(product, recommended):
     pid = product["id"]
     with st.container(border=True):
-        st.markdown(f"**{product['name']}**")
-        st.caption(f"{product['company']} · {product['type']}")
-        if product["type"] in recommended:
-            st.caption("🗼 Suggested by AI")
+        st.markdown(
+            f"**{product['name']}**"
+            + ('　<span class="badge-type">🗼 AI pick</span>' if product["type"] in recommended else ""),
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f'<span class="badge-type">{product["type"]}</span>'
+            f'<span style="color:var(--beacon-muted);font-size:.82rem;">{product["company"]}</span>',
+            unsafe_allow_html=True,
+        )
 
         # Pick the coverage tier first, price follows.
         options = product.get("coverage_options", [])
