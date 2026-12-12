@@ -496,46 +496,67 @@ def chat(question, trip_info=None):
         return _fallback_reply()
 
     trip = _normalize_trip(trip_info) if trip_info else None
-    reply = _llm_or_none(question, trip)
-    if reply:
-        return reply
+    llm = _llm_or_none(question, trip)
+    if llm is not None:
+        return llm[0]  # plain-string callers keep the old contract
     return _rule_based_chat(q, trip)
 
 
 def chat_with_history(question, chat_history, trip_info=None):
-    """Chat entry with conversation history for the LLM path.
+    """Chat entry with conversation history. Returns (reply, suggested_types).
 
-    chat_history: list of (role, content) tuples, same as the UI keeps.
-    The rule-based fallback path stays stateless (as before).
+    suggested_types is a list of catalog insurance-type names the advisor
+    recommends in this answer — the UI renders them as quick "add to
+    portfolio" buttons. Empty list when the LLM is offline (the rule path
+    reports its deterministic suggestions instead).
     """
     q = (question or "").strip().lower()
     if not q:
-        return _fallback_reply()
+        return _fallback_reply(), []
 
     trip = _normalize_trip(trip_info) if trip_info else None
-    reply = _llm_or_none(question, trip, chat_history=chat_history)
-    if reply:
-        return reply
-    return _rule_based_chat(q, trip)
+    llm = _llm_or_none(question, trip, chat_history=chat_history)
+    if llm is not None:
+        reply, suggested = llm
+        return reply, suggested
+    return _rule_based_chat(q, trip), _rule_suggestions(q, trip)
+
+
+def _rule_suggestions(q, trip):
+    """Deterministic suggestions from the rule path (LLM offline)."""
+    if not trip:
+        return []
+    try:
+        return analyze_trip(trip)["needs"]
+    except Exception:
+        return []
 
 
 def _llm_or_none(question, trip, chat_history=None):
-    """Best-effort LLM call with grounding. Returns None on any failure."""
+    """Best-effort LLM call with grounding.
+
+    Returns (reply, suggested_types) on success, None on any failure.
+    suggested types are validated against the catalog vocabulary.
+    """
     try:
-        from llm_advisor import ask_llm, llm_available
+        from llm_advisor import ask_llm, llm_available, parse_suggestions
 
         if not llm_available():
             return None
         assessment = analyze_trip(trip) if trip else None
-        # Ground with the full catalog; the prompt forbids inventing products
         catalog = _b_products(None) or None
-        return ask_llm(
+        reply = ask_llm(
             question,
             chat_history or [],
             trip=trip,
             assessment=assessment,
             catalog_products=catalog,
         )
+        if not reply:
+            return None
+        valid_types = [p["type"] for p in (catalog or [])]
+        clean, suggested = parse_suggestions(reply, valid_types)
+        return clean, suggested
     except Exception:
         return None
 

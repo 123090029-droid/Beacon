@@ -334,10 +334,28 @@ def render_assistant():
             pass
         st.caption("Ask anything about coverage, wording or claims — e.g. *\"If I get hurt skiing, does general accident insurance pay?\"*")
 
-        # Render chat history as bubbles
-        for role, message in st.session_state.chat_history:
+        # Welcome bubble before any conversation; history renders as bubbles below.
+        # History entries are (role, text, suggested_types); older 2-tuples render too.
+        if not st.session_state.chat_history:
+            with st.chat_message("assistant", avatar="🗼"):
+                st.write("Hello! I'm Beacon, your travel insurance advisor 😊\n\n"
+                         "Ask me anything about insurance for your trip — coverage, policy wording, "
+                         "which products suit you, or how claims work.")
+
+        for entry in st.session_state.chat_history:
+            role, message = entry[0], entry[1]
+            suggested = entry[2] if len(entry) > 2 else []
             with st.chat_message(role, avatar="🗼" if role == "assistant" else "🧭"):
                 st.write(message)
+                # Quick actions: add a recommended category straight to the portfolio
+                if role == "assistant" and suggested:
+                    st.caption("Suggested coverage you don't have yet:")
+                    for t in suggested:
+                        if st.button(f"＋ Add {t} to my portfolio", key=f"sug_{id(entry)}_{t}"):
+                            st.session_state.pending_suggestions = list(
+                                set(st.session_state.get("pending_suggestions", []) + [t]))
+                            go("Portfolio")
+                            st.rerun()
 
         question = st.chat_input(
             "Ask about coverage, terms or claims…",
@@ -345,10 +363,15 @@ def render_assistant():
         if question and question.strip():
             st.session_state.chat_history.append(("user", question.strip()))
             try:
-                answer = ask_agent(question.strip(), st.session_state.trip)
-            except Exception as exc:
-                answer = f"The advisor couldn't respond just now: {exc}"
-            st.session_state.chat_history.append(("assistant", answer))
+                from team_a_service import chat_with_history
+                answer, suggested = chat_with_history(
+                    question.strip(),
+                    [(r, m) for r, m, *rest in st.session_state.chat_history[:-1]],
+                    trip_info=st.session_state.trip,
+                )
+            except Exception:
+                answer, suggested = f"The advisor couldn't respond just now.", []
+            st.session_state.chat_history.append(("assistant", answer, suggested))
             st.rerun()
 
 
@@ -422,7 +445,21 @@ def render_portfolio():
     categories = sorted({p["type"] for p in products})
     c1, c2 = st.columns(2)
     company = c1.selectbox("Insurer", ["All"] + companies)
-    category = c2.multiselect("Insurance type", categories, default=categories)
+
+    # Suggestions carried over from the AI advisor chat: filter the view down
+    # to the suggested categories and highlight them for this visit.
+    pending = st.session_state.get("pending_suggestions", [])
+    if pending:
+        valid_pending = [t for t in pending if t in categories]
+        if valid_pending:
+            st.success("From your chat with the advisor — pick a product for: "
+                       + ", ".join(f"**{t}**" for t in valid_pending))
+            category = c2.multiselect("Insurance type", categories, default=valid_pending)
+        else:
+            st.session_state.pending_suggestions = []
+            category = c2.multiselect("Insurance type", categories, default=categories)
+    else:
+        category = c2.multiselect("Insurance type", categories, default=categories)
     visible = [
         p for p in products
         if (company == "All" or p["company"] == company)
@@ -476,6 +513,7 @@ def render_portfolio():
                     st.session_state.policies.insert(0, order)
                     st.session_state.selected_ids = []
                     st.session_state.clear_picks = True
+                    st.session_state.pending_suggestions = []
                     st.success("Order placed — your policies are ready.")
                     go("My Policies")
                     st.rerun()

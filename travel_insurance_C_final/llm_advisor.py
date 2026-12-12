@@ -75,7 +75,16 @@ Hard rules you must never break:
 2. NEVER exaggerate risks to push a sale. Recommendations must match the traveler's actual itinerary.
 3. Only use the LIVE PRODUCT CATALOG and TRIP RISK CONTEXT provided below when citing products, prices or coverage. If a product or scenario is not in the data, say you don't have that information rather than inventing details.
 4. Keep answers concise and traveler-friendly (usually under 200 words). Use short lists when comparing products.
-5. Answer in the same language the traveler uses (English by default)."""
+5. Answer in the same language the traveler uses (English by default).
+
+Product recommendation protocol (SUGGESTIONS marker):
+When your answer recommends one or more insurance CATEGORIES (types) that exist in the LIVE PRODUCT CATALOG, end your reply with a single line in exactly this format:
+SUGGESTIONS: [Type 1, Type 2]
+Rules for the marker:
+- Use the exact type names from the catalog (e.g. "SUGGESTIONS: [Ski Insurance, Travel Medical Insurance]").
+- One marker line only, at the very end of the reply.
+- If your answer does not recommend any specific category, end with: SUGGESTIONS: []
+- The marker line is removed before display, so never refer to it in the prose."""
 
 
 def _get_api_key():
@@ -164,3 +173,45 @@ def ask_llm(question, chat_history, trip=None, assessment=None, catalog_products
     except Exception:
         # Any failure -> None -> caller degrades to rules. Never raise.
         return None
+
+
+def parse_suggestions(reply, valid_types):
+    """Split the SUGGESTIONS marker off an LLM reply.
+
+    Returns (clean_reply, [suggested types]) — suggested types are filtered
+    against valid_types (the catalog vocabulary) so a hallucinated type name
+    can never reach the UI. Missing/malformed marker -> ([], clean reply).
+    """
+    if not reply:
+        return reply, []
+    valid = {t.lower(): t for t in (valid_types or [])}
+
+    def _extract(message):
+        lines = message.rstrip().splitlines()
+        if not lines:
+            return message, []
+        last = lines[-1].strip()
+        if not last.upper().startswith("SUGGESTIONS:"):
+            return message, []
+        raw = last.split(":", 1)[1].strip().strip("[]").strip()
+        found = []
+        for name in raw.split(","):
+            name = name.strip()
+            if not name:
+                continue
+            # Exact vocabulary match only — protects against hallucinated types
+            if name.lower() in valid:
+                found.append(valid[name.lower()])
+        return "\n".join(lines[:-1]).rstrip(), found
+
+    clean, found = _extract(reply)
+    if found:
+        return clean, found
+    # Marker not on its own line (model merged it) — try inline extraction
+    if "SUGGESTIONS:" in reply:
+        head, _, tail = reply.rpartition("SUGGESTIONS:")
+        raw = tail.strip().strip("[]").strip()
+        found = [valid[n.strip().lower()] for n in raw.split(",")
+                 if n.strip() and n.strip().lower() in valid]
+        return head.rstrip(), found
+    return reply, []
