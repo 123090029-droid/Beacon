@@ -95,6 +95,15 @@ def _get_api_key():
         value = os.environ.get(var, "").strip()
         if value:
             return value
+    # Cloud deployments (e.g. Streamlit Community Cloud): the key lives in the
+    # platform's secrets store, not in environment variables.
+    try:
+        import streamlit as st
+        value = st.secrets.get("ZHIPUAI_API_KEY", "")
+        if value:
+            return str(value)
+    except Exception:
+        pass
     return None
 
 
