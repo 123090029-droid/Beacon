@@ -2,6 +2,8 @@
 
 **Explore Freely. Stay Protected.**
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://beacon-g6fhuvnwzhrhzrkdnpmpdo.streamlit.app)
+
 Beacon plans your insurance around your trip — not the other way around. Tell it where you're going and what you'll be doing: AI maps the risks along your route, recommends the coverage that actually matters, lets you compare and freely combine products from multiple insurers in one portfolio, and settles verified claims automatically.
 
 - 🧭 **Smart Planning** — AI reads your itinerary and turns it into a risk map and coverage checklist
@@ -14,7 +16,13 @@ Beacon plans your insurance around your trip — not the other way around. Tell 
 
 ## Quick Start
 
-Requires Python 3.10+.
+**Option A — try it online (no setup).** Beacon is hosted on Streamlit Community Cloud:
+
+> **https://beacon-g6fhuvnwzhrhzrkdnpmpdo.streamlit.app**
+
+The hosted build ships with a working Zhipu GLM key, so the advisor runs in 🧠 **LLM mode** out of the box. The key is held in the platform's encrypted secrets store — it is never part of this repository. (Community Cloud may ask first-time visitors to sign in with a free account; apps also sleep after 12 hours of inactivity and wake on the first visit.)
+
+**Option B — run it locally.** Requires Python 3.10+.
 
 ```bash
 cd travel_insurance_C_final
@@ -24,15 +32,26 @@ streamlit run app.py
 
 Open the printed Local URL (usually `http://localhost:8501`). Everything runs locally — no database, no external services required.
 
-### Optional: enable the LLM advisor
+### LLM advisor: the hosted GLM key, or bring your own
 
-The built-in advisor already answers coverage, wording, comparison and claims questions out of the box (rule engine). To make it fully conversational, add a Zhipu GLM API key:
+The built-in advisor already answers coverage, wording, comparison and claims questions out of the box (rule engine). The hosted app above is configured for Zhipu GLM; running locally, add your own GLM key:
 
 ```bash
-cp .env.example .env   # then paste your key into ZHIPUAI_API_KEY=
+cp .env.example .env   # then paste your key into ZHIPUAI_API_KEY= (free key: open.bigmodel.cn)
 ```
 
-The chat panel shows 🧠 **LLM mode** when the key works. Without a key — or if the network drops mid-demo — the advisor automatically falls back to 🧭 **Rule mode**, so the product never breaks offline.
+The chat panel shows 🧠 **LLM mode** when the key works. Without a key — or if the network drops — the advisor automatically falls back to 🧭 **Rule mode**, so the product never breaks offline.
+
+**Using other LLMs (OpenAI, DeepSeek, Kimi, Qwen, Claude, …)?** Download the repo and run locally with your own API key. The advisor speaks the OpenAI-compatible `chat/completions` protocol, so most providers drop in via environment variables only:
+
+| Provider | `GLM_BASE_URL` | `GLM_MODEL` | Key variable |
+|---|---|---|---|
+| Zhipu GLM (default) | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7` | `ZHIPUAI_API_KEY` |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o` etc. | `OPENAI_COMPATIBLE_API_KEY` |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` | `OPENAI_COMPATIBLE_API_KEY` |
+| Kimi (Moonshot) | `https://api.moonshot.cn/v1` | `kimi-*` | `OPENAI_COMPATIBLE_API_KEY` |
+
+Claude's native Anthropic API is **not** OpenAI-compatible, so using Claude requires a small change to `llm_advisor.py` (endpoint and auth headers). The hosted build is configured for GLM only — local deployment is the recommended path for any other provider.
 
 ## A Five-Page Product
 
@@ -97,6 +116,8 @@ Products, policies and payouts in Beacon are demonstration data. Claim amounts, 
 
 **Explore Freely. Stay Protected. · 畅意探索，安心随行。**
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://beacon-g6fhuvnwzhrhzrkdnpmpdo.streamlit.app)
+
 Beacon 让保险围绕你的旅程规划，而不是让你为旅程去研究保险。只需告诉它你要去哪、要做什么：AI 自动分析沿途风险、推荐真正需要的保障，整合多家保险公司的产品供你自由组合，并对可验证的理赔自动完成赔付。
 
 - 🧭 **Smart Planning 智能规划** —— AI 读懂你的行程，把它变成一张风险地图和保障清单
@@ -109,7 +130,13 @@ Beacon 让保险围绕你的旅程规划，而不是让你为旅程去研究保�
 
 ## 快速开始
 
-需要 Python 3.10 及以上版本。
+**方式 A —— 在线体验（零安装）。** Beacon 部署在 Streamlit Community Cloud：
+
+> **https://beacon-g6fhuvnwzhrhzrkdnpmpdo.streamlit.app**
+
+线上版本已配置可用的智谱 GLM Key，顾问开箱即以 🧠 **LLM mode** 运行。Key 保存在平台的加密 Secrets 中，**不会出现在本仓库里**。（Community Cloud 可能要求访客注册一个免费账号；应用闲置 12 小时会休眠，首次访问点击即可唤醒。）
+
+**方式 B —— 本地运行。** 需要 Python 3.10 及以上版本。
 
 ```bash
 cd travel_insurance_C_final
@@ -119,15 +146,26 @@ streamlit run app.py
 
 打开终端显示的 Local URL（通常是 `http://localhost:8501`）。全部功能本地运行，无需数据库、无需外部服务。
 
-### 可选：开启 LLM 智能顾问
+### LLM 顾问：线上 GLM Key，或自带 Key
 
-内置顾问开箱即答——保险保障、条款解读、产品对比、理赔咨询（规则引擎驱动）。如需完全自由的对话能力，配置一个智谱 GLM API Key：
+内置顾问开箱即答——保险保障、条款解读、产品对比、理赔咨询（规则引擎驱动）。上面的线上版本已配好 GLM；本地运行请配置自己的 GLM Key：
 
 ```bash
-cp .env.example .env   # 然后把你的 key 填进 ZHIPUAI_API_KEY=
+cp .env.example .env   # 然后把你的 key 填进 ZHIPUAI_API_KEY=（免费 key：open.bigmodel.cn）
 ```
 
 Key 生效时聊天面板显示 🧠 **LLM mode**。没有 key、或演示中途断网，顾问会自动降级为 🧭 **Rule mode**——产品永远在线可用。
+
+**想用 ChatGPT、Claude、DeepSeek、Kimi、Qwen 等其他 LLM？** 请下载仓库到本地运行，并替换成你自己的 API Key。顾问走的是 OpenAI 兼容的 `chat/completions` 协议，大多数服务商只需改环境变量即可接入：
+
+| 服务商 | `GLM_BASE_URL` | `GLM_MODEL` | Key 环境变量 |
+|---|---|---|---|
+| 智谱 GLM（默认） | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7` | `ZHIPUAI_API_KEY` |
+| OpenAI（ChatGPT） | `https://api.openai.com/v1` | `gpt-4o` 等 | `OPENAI_COMPATIBLE_API_KEY` |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` | `OPENAI_COMPATIBLE_API_KEY` |
+| Kimi（月之暗面） | `https://api.moonshot.cn/v1` | `kimi-*` | `OPENAI_COMPATIBLE_API_KEY` |
+
+Claude 的 Anthropic 原生 API **不兼容** OpenAI 协议，如需使用 Claude 需小幅修改 `llm_advisor.py`（端点与鉴权头）。线上托管版仅配置了 GLM——使用其他服务商建议一律走本地部署。
 
 ## 五大页面
 
